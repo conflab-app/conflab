@@ -1,0 +1,11 @@
+{
+  "name": "conflab",
+  "version": "0.6.0",
+  "description": "Take turns vibe coding one git project, each on your own Claude or ChatGPT account.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "bin": { "conflab": "bin/conflab.mjs" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node test/run.mjs" }
+}

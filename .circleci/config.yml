@@ -1,0 +1,167 @@
+# Conflab on a real Windows computer, on CircleCI: the same as .github/workflows/test.yml. Everything it does
+# is in test/windows/check.mjs.
+#
+# Nothing runs on a push: `job` is "none" then. By hand: Trigger Pipeline, this branch, parameter `job` =
+# all, tests, installer or codex. `only` = some test files of the job tests, as "file-names lock-errors", takes
+# a few minutes; empty is all of them, on one computer. The suite gives itself
+# 90 minutes there, but CircleCI ends any job of the Free plan after 60: then there is no result, so run it in two
+# halves with `only`. `computers` = 3 shares them out over
+# three at a time (about 25 minutes). Ask CircleCI first whether the plan allows that.
+# Each has its own output and result: `circleci job output list <job id> --execution 0`,
+# then 1 and 2. together and link are the live test with a Mac, see the job "together".
+# Files are kept as long as the plan's Usage Controls say: set 3 days there.
+#
+# There is no key for GitHub here, so the installer is built on the machine from this code. It is not the
+# published file.
+version: 2.1
+parameters:
+  job:
+    type: enum
+    enum: [none, all, tests, installer, codex, together, link]
+    default: none
+  only:
+    type: string
+    default: ""
+  computers:
+    type: integer
+    default: 1
+jobs:
+  windows:
+    parameters:
+      job:
+        type: string
+      computers:
+        type: integer
+        default: 1
+    parallelism: << parameters.computers >>
+    # What the executor win/server-2022 of the orb circleci/windows 5.2.0 stands for.
+    machine:
+      image: windows-server-2022-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
+    environment:
+      CONFLAB_CHECK_MACHINE: throwaway
+      # As a variable: in the text of a command it could be a command itself.
+      CONFLAB_CHECK_ONLY: << pipeline.parameters.only >>
+    steps:
+      - checkout
+      - run: &node22
+          name: Node 22
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
+            Invoke-WebRequest -UseBasicParsing https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip -OutFile C:\node.zip
+            if ((Get-FileHash C:\node.zip -Algorithm SHA256).Hash -ne '4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366') { throw 'Not the Node that was asked for.' }
+            Expand-Archive C:\node.zip C:\
+      - run:
+          name: Check
+          no_output_timeout: 20m
+          command: |
+            $env:Path = "C:\node-v22.24.0-win-x64;$env:Path"
+            node test/windows/check.mjs << parameters.job >>
+            exit $LASTEXITCODE
+      # Runs after a failed step too.
+      - store_artifacts:
+          path: windows-check
+  # The Windows half of the live test between a Mac and this computer: test/together/run.mjs, on the Mac, does the
+  # rest over this job's SSH connection. The last step waits for it instead of leaving that to CircleCI: what a
+  # step starts has the desktop, what an SSH connection starts may not. Only a job that is "rerun with SSH" can
+  # be connected to, so the first run ends at once:
+  #   circleci run trigger --branch <this branch> --param job=together
+  #   circleci workflow rerun <workflow id> --ssh --job together     (or "Rerun job with SSH" on the website)
+  # and the address that prints goes to run.mjs.
+  # Start run.mjs at once: such a machine has ended by itself after 29 to 30 minutes, whatever ran on it.
+  # job=link and --job link: the connection only, no app, 3 minutes at most.
+  together:
+    parameters:
+      link:
+        type: boolean
+      how:
+        type: string
+    machine:
+      image: windows-server-2025-gui:current
+      shell: powershell.exe -ExecutionPolicy Bypass
+    resource_class: windows.medium
+    steps:
+      - run:
+          name: Only when rerun with SSH
+          command: |
+            # A rerun keeps the workspace of the workflow it repeats.
+            if ($env:CIRCLE_WORKFLOW_ID -eq $env:CIRCLE_WORKFLOW_WORKSPACE_ID) {
+              'The first run ends here. Rerun this job with SSH.'
+              circleci-agent step halt
+            }
+      - checkout
+      - run:
+          name: No key for GitHub stays here
+          command: |
+            Remove-Item "$HOME\.ssh\id_*" -Force -ErrorAction SilentlyContinue
+            git remote remove origin
+            "left in .ssh: $((Get-ChildItem "$HOME\.ssh" -Name -ErrorAction SilentlyContinue) -join ', ')"
+            exit 0
+      - run: *node22
+      - unless:
+          condition: << parameters.link >>
+          steps:
+            - run:
+                name: Build the app
+                command: |
+                  $env:Path = "C:\node-v22.24.0-win-x64;$env:Path"
+                  npm.cmd ci --prefix desktop --no-audit --no-fund
+                  if ($LASTEXITCODE) { exit $LASTEXITCODE }
+                  node test/together/build.mjs
+                  exit $LASTEXITCODE
+      - run:
+          name: Wait for the Mac
+          no_output_timeout: 25m
+          command: |
+            $env:Path = "C:\node-v22.24.0-win-x64;$env:Path"
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File test/windows/computer.ps1
+            node test/together/side.mjs << parameters.how >>
+            exit $LASTEXITCODE
+workflows:
+  together:
+    when:
+      equal: [together, << pipeline.parameters.job >>]
+    jobs:
+      - together:
+          name: together
+          link: false
+          how: --minutes 20
+  link:
+    when:
+      equal: [link, << pipeline.parameters.job >>]
+    jobs:
+      - together:
+          name: link
+          link: true
+          how: --link --minutes 3
+  tests:
+    when:
+      or:
+        - equal: [all, << pipeline.parameters.job >>]
+        - equal: [tests, << pipeline.parameters.job >>]
+    jobs:
+      - windows:
+          name: tests
+          job: tests
+          computers: << pipeline.parameters.computers >>
+  installer:
+    when:
+      or:
+        - equal: [all, << pipeline.parameters.job >>]
+        - equal: [installer, << pipeline.parameters.job >>]
+    jobs:
+      - windows:
+          name: installer
+          job: installer
+  codex:
+    when:
+      or:
+        - equal: [all, << pipeline.parameters.job >>]
+        - equal: [codex, << pipeline.parameters.job >>]
+    jobs:
+      - windows:
+          name: codex
+          job: codex

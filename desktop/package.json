@@ -1,0 +1,87 @@
+{
+  "name": "conflab-desktop",
+  "productName": "Conflab",
+  "version": "0.6.0",
+  "description": "The Conflab desktop app: the Conflab page in its own window.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "main.mjs",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/run.mjs",
+    "test:smoke": "node --test test/smoke.e2e.mjs",
+    "pack": "electron-builder --dir",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0",
+    "playwright-core": "^1.60.0"
+  },
+  "build": {
+    "appId": "io.github.conflab-app.conflab",
+    "productName": "Conflab",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.mjs",
+      "host.mjs",
+      "check-host.mjs",
+      "lib/**",
+      "welcome/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../src",
+        "to": "conflab/src"
+      },
+      {
+        "from": "../public",
+        "to": "conflab/public"
+      },
+      {
+        "from": "../LICENSE",
+        "to": "conflab/LICENSE"
+      }
+    ],
+    "npmRebuild": false,
+    "publish": null,
+    "mac": {
+      "icon": "../assets/brand/conflab.icns",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "win": {
+      "icon": "../assets/brand/conflab.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "guid": "00de1137-66e6-59be-ad8c-a7256b4fa5c2"
+    },
+    "linux": {
+      "target": [
+        "dir"
+      ]
+    }
+  },
+  "author": "Conflab"
+}

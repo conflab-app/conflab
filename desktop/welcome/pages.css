@@ -1,0 +1,102 @@
+/* The welcome and "Conflab stopped" pages. Colours, type and radii are the page's own
+   (public/style.css), so the app looks like one thing. */
+@font-face {
+  font-family: "DM Sans"; font-style: normal; font-weight: 100 1000; font-display: swap;
+  src: url("dm-sans.woff2") format("woff2");
+}
+:root {
+  --side: #e8edff; --surface: #ffffff; --ink: #1c1c1a; --muted: #595952; --line: #d8d6c9;
+  --danger: #B3261E; --danger-tint: #FCEDEA; --focus: #2946d4; --bg: #fffdf7;
+  --ok: #15703F; --warn: #7A5200; --sunk: #f3f0e5;
+  --pencil: #3655ef; --pencil-hover: #243da9; --on-pencil: #ffffff; --edge: #24231f; --stamp: #24231f;
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --font: "DM Sans", Inter, "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --side: #1a1d2b; --surface: #2c2e35; --ink: #fff7e6; --muted: #c4c3bf; --line: #494b54;
+    --danger: #FF9B91; --danger-tint: #3A1716; --focus: #adc0ff; --bg: #222327;
+    --ok: #4CC38A; --warn: #F0C36A; --sunk: #383a40;
+    --pencil: #a0b2ff; --pencil-hover: #c2d0ff; --on-pencil: #131722; --edge: #a9a698; --stamp: #0c0d12;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 32px 24px;
+  background: var(--side); color: var(--ink);
+  font: 400 15px/24px var(--font); letter-spacing: -0.006em;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+.card { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+.logo { display: block; height: 36px; width: auto; margin: 0 auto 8px; }
+h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 800; letter-spacing: -0.03em; text-align: center; }
+h2 { margin: 16px 0 4px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.lead { margin: 0; color: var(--muted); text-align: center; }
+.independent { margin: 0; color: var(--muted); font-size: 12px; line-height: 16px; text-align: center; }
+.error {
+  margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--danger-tint); color: var(--danger);
+  user-select: text; overflow-wrap: anywhere;
+}
+[hidden] { display: none !important; }
+.btn-solid {
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--pencil); color: var(--on-pencil); box-shadow: 2px 2px var(--stamp);
+  font: 600 15px/24px var(--font); text-decoration: none; cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.btn-solid:hover:not(:disabled) { background: var(--pencil-hover); color: var(--on-pencil); }
+.btn-solid:disabled, .btn-solid[aria-disabled="true"] { opacity: 0.6; cursor: default; pointer-events: none; }
+.btn-outline {
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px;
+  border: 1px solid var(--edge); border-radius: 10px; background: var(--surface); color: var(--ink);
+  font: 600 15px/24px var(--font); cursor: pointer; transition: background-color 120ms ease-out;
+}
+.btn-outline:hover { background: var(--sunk); }
+.btn-outline.small { flex: none; height: 28px; padding: 0 12px; font-size: 13px; line-height: 20px; }
+.actions { display: flex; flex-direction: column; gap: 8px; }
+.panel { padding: 16px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); }
+.panel h2 { margin: 0 0 12px; }
+.panel ul { gap: 12px; }
+.check { display: flex; gap: 12px; }
+.check.waiting, .check.skipped { color: var(--muted); }
+.sign { flex: none; width: 16px; height: 16px; margin-top: 4px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.check.ready .sign { color: var(--ok); }
+.check.problem .sign { color: var(--warn); }
+.what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.what > .btn-outline { margin-top: 8px; }
+.hint { color: var(--muted); font-size: 13px; line-height: 20px; }
+.command { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 6px 6px 6px 12px; border-radius: 8px; background: var(--sunk); }
+.command code { flex: 1 1 auto; min-width: 0; font: 400 13px/20px var(--mono); letter-spacing: 0; user-select: text; }
+.update { display: flex; align-items: flex-start; gap: 8px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.link {
+  padding: 0; border: 0; background: none; color: var(--focus); font: inherit; font-weight: 600; cursor: pointer;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px;
+}
+.link:hover { text-decoration-thickness: 2px; }
+.dismiss { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px 0 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.dismiss:hover { background: var(--hover); }
+.dismiss .sign { margin: 0; }
+.row { display: flex; gap: 8px; margin-top: 12px; }
+.row > * { flex: 1 1 auto; }
+#join p { margin: 0; }
+#join label, .join-what { display: block; margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+.join-what { font-weight: 400; outline: none; }
+#join textarea {
+  display: block; width: 100%; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 10px;
+  background: var(--surface); color: var(--ink); font: 400 13px/20px var(--mono); resize: vertical; user-select: text;
+}
+#join .error { margin-top: 12px; }
+.copy { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.copy .where { display: block; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#recent-list button {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 12px;
+  border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+#recent-list button:hover:not(:disabled) { background: var(--hover); }
+#recent-list button:disabled { opacity: 0.6; cursor: default; }
+.name { font-weight: 500; }
+.where { max-width: 100%; color: var(--muted); font-size: 12px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
