@@ -204,7 +204,7 @@ async function turn(input) {
     if (what === 'web' || what === 'open') {
       const it = { type: 'webSearch', id: `web-${++n}`, query: '', action: null };
       item('started', it);
-      item('completed', { ...it, ...(what === 'web' ? { query: rest, action: { type: 'search', query: rest, queries: null } } : { action: { type: 'openPage', url: rest } }) });
+      item('completed', { ...it, ...(what === 'web' ? { query: rest, action: { type: 'search', query: rest, queries: null } } : { action: rest ? { type: 'openPage', url: rest } : { type: 'other' } }) });
     } else if (what === 'sh') {
       execFileSync('/bin/sh', ['-c', rest], { stdio: 'ignore' });
     } else if (what === 'write') {

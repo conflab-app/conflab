@@ -171,7 +171,7 @@ export function describeTool(name, input, { root, home }) {
     label = `Ran ${input.command.trim().split(/\r?\n/)[0].slice(0, 120)}`;
   } else if ((name === 'Glob' || name === 'Grep') && input.pattern) label = `Searched for ${input.pattern}`;
   else if (name === 'WebSearch' && input.query) label = `Searched the web for ${input.query}`;
-  else if (name === 'WebFetch' && /^https?:\/\/[^/?#]/i.test(input.url)) label = `Opened ${input.url.replace(/^https?:\/\/(?:[^/?#@]*@)?/i, '').replace(/[?#].*$/s, '')}`;
+  else if (name === 'WebFetch' && typeof input.url === 'string' && /^https?:\/\/[^/?#]/i.test(input.url)) label = `Opened ${input.url.replace(/^https?:\/\/(?:[^/?#@]*@)?/i, '').replace(/[?#].*$/s, '')}`;
   else label = `Used ${name}`;
   return cleanPaths(label, { root, home }).replace(CONTROL, ' ').slice(0, LABEL_MAX);
 }
@@ -239,7 +239,7 @@ export function withRealPaths(list) {
   return [...out];
 }
 
-const PATH_INPUTS = new Set(['file_path', 'notebook_path']);
+const PATH_INPUTS = new Set(['file_path', 'notebook_path', 'url']);
 
 export const errorText = (s, clean) => clean(s).trim().slice(0, ERROR_MAX);
 
@@ -262,7 +262,8 @@ export function createCleaner({ root, env, personal, shared, mask = (s) => s }) 
   // A tool's string inputs are cleaned before describeTool shortens them, so a cut cannot
   // leave part of a secret behind; the event's own input is not changed. File paths are left
   // to describeTool, which makes them project-relative or a base name (cleaned first, a file
-  // under the home folder would read as ~/… inside the project). The finished label is
+  // under the home folder would read as ~/… inside the project), and so are addresses: a sign-in in
+  // one is cut off whole, before anything else could take it for an email. The finished label is
   // cleaned too, so the trail, actions and denials share the same label.
   const cleanInput = (input) => (input && typeof input === 'object' && !Array.isArray(input)
     ? Object.fromEntries(Object.entries(input).map(([k, v]) => [k, typeof v === 'string' && !PATH_INPUTS.has(k) ? clean(v) : v]))

@@ -5,6 +5,7 @@ import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createCleaner } from '../src/tool-run.mjs';
 import {
   DEFAULT_ALLOWED_TOOLS, MODELS, findClaude, buildArgs, standingInstructions, projectInstructions, parseSummary,
   cleanPaths, describeTool, runClaude, signInStatus, replyCost, taskkillPath, maskSecrets, cleanEnv, scriptEnv, streamJsonInput,
@@ -245,6 +246,10 @@ test('describeTool labels', () => {
   assert.equal(describeTool('WebSearch', { query: 'price of tea' }, { root: r, home }), 'Searched the web for price of tea');
   assert.equal(describeTool('WebFetch', { url: 'https://me:pw@shop.example/tea?key=1#top' }, { root: r, home }), 'Opened shop.example/tea');
   assert.equal(describeTool('WebFetch', {}, { root: r, home }), 'Used WebFetch');
+  assert.equal(describeTool('WebFetch', { url: ['https://a.b'] }, { root: r, home }), 'Used WebFetch');
+  // As it is shared: no part of a sign-in in the address is taken for an email first.
+  const { label } = createCleaner({ root: r, env: {} });
+  for (const signIn of ['me:pw@', 'me:pa;ss@', 'me@']) assert.equal(label('WebFetch', { url: `https://${signIn}shop.example/tea` }), 'Opened shop.example/tea');
   assert.equal(describeTool('Bash', {}, { root: r, home }), 'Used Bash');
   assert.equal(describeTool('Bash', { command: `cat ${path.join(r, 'a')}` }, { root: r, home }), `Ran cat .${path.sep}a`);
   // control characters go, and every label is at most 200 characters
