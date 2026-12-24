@@ -448,7 +448,7 @@ Conflab shows this only where its own record names the change. For a change made
 
 - **Expand** spreads the chat into one column per person. **Collapse** folds it back.
 - Click a person's name at the top to see only what they contributed. Click **Show everyone** to go back.
-- The page follows your computer's light or dark setting.
+- The page follows your computer's light or dark setting. To choose yourself, click the moon or the sun next to your name (at the bottom of the sidebar, or under **Account** in a narrow window). In the Conflab app the choice counts for all its windows and is kept. Once you choose what your computer has anyway, Conflab follows the computer again.
 
 ## 6. What is shared, and what never is
 

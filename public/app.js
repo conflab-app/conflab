@@ -40,8 +40,10 @@ const els = {
 };
 
 const LAYOUT_KEY = 'conflab.layout';
+const LOOK_KEY = 'conflab.look';
 const TOKEN_KEY = 'conflab.token';
 const SVG = 'http://www.w3.org/2000/svg';
+const lookBtn = h('button', { type: 'button', class: 'look-btn' });
 const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- state --------------------------------------------------------------------------------
@@ -1078,8 +1080,8 @@ function renderSide() {
       h('summary', {}, 'Last prompt timing'), lastPrompt.map((part) => h('div', {}, part))));
   }
   setChildren(els.me, me
-    ? h('div', { class: 'whoami' }, avatar(me.id, me.name, 28), h('div', { class: 'who-text' }, h('span', { class: 'name' }, me.name), foot))
-    : foot);
+    ? h('div', { class: 'whoami' }, avatar(me.id, me.name, 28), h('div', { class: 'who-text' }, h('span', { class: 'name' }, me.name), foot), lookBtn)
+    : [...foot, lookBtn]);
   refocus(els.me, key);
 }
 
@@ -3541,6 +3543,38 @@ function switchLayout(next, { save = true, animate = true } = {}) {
 els.layout.addEventListener('click', () => {
   switchLayout(layout === 'columns' ? 'chat' : 'columns');
 });
+
+// ---- light or dark ------------------------------------------------------------------------
+// The desktop app keeps the choice for all its windows, and this page sees it as prefers-color-scheme. In a browser the
+// page keeps it: it then decides itself which of the two sets of colours counts.
+const darkHere = matchMedia('(prefers-color-scheme: dark)');
+const DARK_MEDIA = '(prefers-color-scheme: dark)';
+const darkRules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter((r) => r.media?.mediaText === DARK_MEDIA);
+const darkSources = [...document.querySelectorAll(`source[media="${DARK_MEDIA}"]`)];
+let ownLook = null;
+try { ownLook = localStorage.getItem(LOOK_KEY); } catch { /* private mode */ }
+const isDark = () => (ownLook ? ownLook === 'dark' : darkHere.matches);
+function applyLook() {
+  if (ownLook !== 'light' && ownLook !== 'dark') ownLook = null;
+  const media = ownLook === 'dark' ? 'all' : ownLook === 'light' ? 'not all' : DARK_MEDIA;
+  for (const rule of darkRules) rule.media.mediaText = media;
+  for (const source of darkSources) source.media = media;
+  document.querySelector('meta[name="color-scheme"]').content = ownLook ?? 'light dark';
+  const words = isDark() ? 'Switch to light mode' : 'Switch to dark mode';
+  lookBtn.title = words;
+  lookBtn.setAttribute('aria-label', words);
+  setChildren(lookBtn, icon(isDark() ? 'sun' : 'moon'));
+}
+lookBtn.addEventListener('click', async () => {
+  const look = isDark() ? 'light' : 'dark';
+  if (view?.appKeepsLook) { await post('/api/look', { look }); return; }
+  // What the computer has anyway is no choice: the page goes with the computer again.
+  ownLook = darkHere.matches === (look === 'dark') ? null : look;
+  try { if (ownLook) localStorage.setItem(LOOK_KEY, ownLook); else localStorage.removeItem(LOOK_KEY); } catch { /* private mode */ }
+  applyLook();
+});
+darkHere.addEventListener('change', applyLook);
+applyLook();
 
 function storedLayout() {
   try { return localStorage.getItem(LAYOUT_KEY); } catch { return null; }

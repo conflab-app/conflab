@@ -261,6 +261,12 @@ pre.visually-hidden { white-space: pre; }   /* a text to copy (copyResult) keeps
 .welcome .start-note:not(:empty) { margin-top: 8px; text-align: center; }
 .side-foot { margin-top: auto; padding: 8px; }
 .whoami { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.look-btn {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin-left: auto; padding: 0;
+  border: 0; border-radius: var(--r-sm); background: none; color: var(--muted);
+}
+.look-btn:hover { background: var(--hover); color: var(--ink); }
+.panel .look-btn { width: 44px; height: 44px; }
 .who-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .whoami .name { font-size: var(--t-13); font-weight: 600; line-height: 20px; letter-spacing: -0.003em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .signin { display: flex; align-items: flex-start; gap: 4px; font-size: var(--t-12); line-height: 16px; letter-spacing: 0; color: var(--muted); }

@@ -352,6 +352,17 @@ describe('server', () => {
     }
   });
 
+  test('POST /api/look tells the app light or dark, and nothing else; the page knows whether there is an app', async () => {
+    const seen = [];
+    const listen = (look) => seen.push(look);
+    assert.equal((await post(sa, '/api/look', { look: 'dark' })).json.view.appKeepsLook, false);
+    A.on('look', listen);
+    try {
+      for (const look of ['dark', 'light', 'red', 1, undefined]) assert.equal((await post(sa, '/api/look', { look })).json.view.appKeepsLook, true);
+    } finally { A.off('look', listen); }
+    assert.deepEqual(seen, ['dark', 'light']);
+  });
+
   test('POST /api/update/dismiss closes the update line for the version shown, and says so once', async () => {
     const update = { version: '0.3.1', url: 'https://example.com/v0.3.1' };
     const state = async () => (await request(sa.port, { path: '/api/state', headers: { 'X-Conflab-Token': sa.token } })).json.view.update;

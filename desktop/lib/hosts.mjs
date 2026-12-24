@@ -55,12 +55,13 @@ export function restoreGitValues(env, names) {
 //   showUpdate(update)  the update line for its page, { version, url } or null, once it runs;
 //           onUpdateDismissed(version) is called when the person closes that line there
 // onAlert({ title, body }): something the person should know when they look elsewhere (src/alerts.mjs)
+// onLook('light' | 'dark'): chosen on the page, for the whole app (look.mjs)
 // chatgpt: the app's ChatGPT sign-in (keepSignIn in chatgpt.mjs), which answers the host's questions.
 // forceKill(child) must end the process even when it no longer listens. The app passes a
 // SIGKILL: child.kill() alone is a SIGTERM, which the host catches to shut down cleanly.
 export function startHost({
   fork, killAfterMs = KILL_AFTER_MS, startTimeoutMs = START_TIMEOUT_MS, forceKill = (child) => child.kill(),
-  onUpdateDismissed = () => {}, onAlert = () => {}, chatgpt = null,
+  onUpdateDismissed = () => {}, onAlert = () => {}, onLook = () => {}, chatgpt = null,
 }) {
   const child = fork();
   const post = (message) => { try { child.postMessage(message); } catch { /* it may be gone already */ } };
@@ -103,6 +104,8 @@ export function startHost({
       onUpdateDismissed(m.version);
     } else if (m.type === 'alert') {
       onAlert({ title: String(m.title ?? ''), body: String(m.body ?? '') });
+    } else if (m.type === 'look') {
+      onLook(m.look);
     } else if (m.type === 'chatgpt') {
       signIn?.take(m);
     }

@@ -110,6 +110,7 @@ const ACTIONS = new Map([
   ['/api/public/told', (e) => e.publicTold()],
   ['/api/trust/told', (e) => e.trustTold()],
   ['/api/invite/done', (e, b) => e.inviteDone(b.n)],
+  ['/api/look', (e, b) => { e.chooseLook(b.look); }],
   ['/api/update/dismiss', (e, b) => e.dismissUpdate(str(b.version))],
   ['/api/overview/check', (e) => e.requestOverview()],
   ['/api/image', scoped(async (e, b) => ({ image: await e.saveImage(str(b.type), str(b.data)) }))],
