@@ -802,7 +802,7 @@ You only need this if you do not want the ready-made installer.
    npm install
    npm run dist:win
    ```
-3. Run the installer `desktop\dist\Conflab Setup 0.6.1.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
+3. Run the installer `desktop\dist\Conflab Setup 0.7.0.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
 
 If the build stops with "Cannot create symbolic link", turn on **Developer Mode** in the Windows settings (or run PowerShell as administrator) and build again.
 
