@@ -505,6 +505,34 @@ process.exit(spawnSync('git', [what, ${JSON.stringify(remote)}], { stdio: 'inher
     }
   });
 
+  test('the project runs beside the chat, also when it sends its page on, and ends with the window', { timeout: 120000 }, async () => {
+    const project = await makeWorld(['Runs']);
+    const [root] = project.clones;
+    await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'node site.js' } }));
+    await fsp.writeFile(path.join(root, 'site.js'), `const s = require('http').createServer((q, r) => {
+      if (q.url === '/') { r.writeHead(302, { location: '/en' }); r.end(); return; }
+      r.setHeader('content-type', 'text/html'); r.end('<!doctype html><title>x</title><h1>The site at ' + q.url + '</h1>');
+    }).listen(0, 'localhost', () => console.log('http://localhost:' + s.address().port));`);
+    for (const args of [['add', '-A'], ['commit', '-qm', 'site'], ['push', '-q']]) await git(root, args);
+    const seed = new Engine({ root, claudePath: FAKE });
+    try { await seed.init(); await seed.startSession('Site'); } finally { seed.close(); await seed.idle(); }
+    const app = await startApp(['--open', root]);
+    try {
+      const page = await projectWindow(app);
+      await page.getByRole('button', { name: 'Run project' }).click();
+      await page.getByText('npm run dev', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.frameLocator('.pr-frame iframe').getByText('The site at /en').waitFor({ timeout: 40000 });
+      const address = await page.getByRole('link', { name: 'Open in browser' }).getAttribute('href');
+      assert.equal(await answers(address), true);
+      await app.close();
+      await until(async () => !(await answers(address)), 'the site has ended with the app');
+    } finally {
+      await app.close().catch(() => {});
+      await project.cleanup();
+    }
+  });
+
   test('a broken Git override reports a configuration problem without disclosing settings', { timeout: 60000 }, async () => {
     const app = await startApp(['--open', world.clones[0]], {
       GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'private invalid', GIT_CONFIG_VALUE_0: 'sensitive',

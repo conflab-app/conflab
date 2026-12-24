@@ -130,7 +130,9 @@ function createProjectWindow() {
     if (!navigationAllowed(url, projects.get(id)?.origin)) event.preventDefault();
   };
   wc.on('will-navigate', guard);
-  wc.on('will-redirect', guard);
+  // This one is told of frames too. What those may show is said by the page's own policy (src/server.mjs), and the
+  // project running in one may send its page on, as from "/" to "/en".
+  wc.on('will-redirect', (event, url) => { if (event.isMainFrame) guard(event, url); });
   wc.setWindowOpenHandler(({ url }) => {
     if (externalAction(url) === 'browser') shell.openExternal(url);
     return { action: 'deny' };
