@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import './helpers/fast-git.mjs';
 import { git } from '../src/git.mjs';
+import { passOverPackages } from '../src/codesync.mjs';
 import { addressesIn, findSites, startProjectRun } from '../src/project-run.mjs';
 import { cleanSpot } from '../src/suggestions.mjs';
 import { noteText, spotFrom } from '../public/preview.js';
@@ -44,7 +45,7 @@ const SITE = `
 const http = require('http');
 const child = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
 const s = http.createServer((q, r) => {
-  if (q.url === '/asked') { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ ...q.headers, method: q.method, child: child.pid, key: process.env.CLAUDE_CODE_SOMETHING ?? null })); return; }
+  if (q.url === '/asked') { r.setHeader('content-type', 'application/json'); r.end(JSON.stringify({ ...q.headers, method: q.method, child: child.pid, key: process.env.CLAUDE_CODE_SOMETHING ?? process.env.CLAUDE_CODE_OAUTH_TOKEN ?? null })); return; }
   if (q.url === '/away') { r.writeHead(302, { location: 'http://localhost:' + s.address().port + '/there' }); r.end(); return; }
   r.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY', 'content-security-policy': "script-src 'none'" });
   r.end('<!doctype html><html><head><title>caf\\u00e9</title></head><body>hello</body></html>');
@@ -60,6 +61,7 @@ test('what can be started: the project\'s own scripts, with the program its lock
     'web/package.json': { scripts: { predev: 'node a.js', dev: 'vite', start: 'no' }, devDependencies: { vite: '1' } },
     'api/package.json': { scripts: { start: 'node .' } },
     'node_modules/x/package.json': { scripts: { dev: 'never' } },
+    'node_modules/vite/package.json': {},
     '.hidden/package.json': { scripts: { dev: 'never' } },
     'bad/package.json': '{',
   });
@@ -68,15 +70,21 @@ test('what can be started: the project\'s own scripts, with the program its lock
     { dir: 'web', commands: [{ run: ['pnpm', 'run', 'dev'], is: 'node a.js && vite' }] },
   ]);
   const npm = await project({ 'package.json': { scripts: { dev: 'vite' }, dependencies: { a: '1' } } });
-  assert.deepEqual((await findSites(npm))[0].commands[0], { run: ['npm', 'install'], is: null });
+  assert.deepEqual((await findSites(npm))[0].commands[0], { run: ['npm', 'install', '--no-package-lock'], is: null });
   await put(npm, { 'package-lock.json': '{}' });
   assert.deepEqual((await findSites(npm))[0].commands[0].run, ['npm', 'ci']);
+  await put(npm, { 'node_modules/a/package.json': '{}' });
+  assert.deepEqual((await findSites(npm))[0].commands.map((c) => c.run[1]), ['run']);
+  await put(npm, { 'package.json': { scripts: { dev: 'vite' }, dependencies: { a: '1', '@new/one': '1' } } });
+  assert.deepEqual((await findSites(npm))[0].commands.map((c) => c.run[1]), ['ci', 'run'], 'a package was added since');
   assert.deepEqual(await findSites(await project({ 'index.html': 'x' })), []);
 });
 
 test('the address in what a dev server says', () => {
-  assert.deepEqual(addressesIn('  Local: http://localhost:5173/\n  Network: http://192.168.1.4:5173/'), [5173]);
-  assert.deepEqual(addressesIn('Listening on port 3000, see http://[::1]:4000 and http://0.0.0.0:8080'), [3000, 4000, 8080]);
+  assert.deepEqual(addressesIn('  Local: http://localhost:5173/\n  Network: http://192.168.1.4:5173/'), [{ port: 5173, path: '/' }]);
+  assert.deepEqual(addressesIn('Listening on port 3000, see http://[::1]:4000 and http://0.0.0.0:8080'), [{ port: 4000, path: '/' }, { port: 8080, path: '/' }, { port: 3000, path: '/' }]);
+  assert.deepEqual(addressesIn('Port 5173 is in use, trying another one...\n  Local: http://localhost:5174/app/'), [{ port: 5174, path: '/app/' }]);
+  assert.deepEqual(addressesIn('Something is already running on port 3000.'), []);
   assert.deepEqual(addressesIn('done in 1200 ms, https://example.com:8443/'), []);
 });
 
@@ -87,7 +95,7 @@ describe('a project that runs', () => {
   let base;
   before(async () => {
     root = await project({ 'package.json': { scripts: { dev: 'node site.js' } }, 'site.js': SITE });
-    run = await startProjectRun({ root, env: { ...process.env, CLAUDE_CODE_SOMETHING: 'private' }, parents: () => [PAGE], clean: (s) => s });
+    run = await startProjectRun({ root, env: { ...process.env, CLAUDE_CODE_SOMETHING: 'private', CLAUDE_CODE_OAUTH_TOKEN: 'made-up' }, parents: () => [PAGE], clean: (s) => s });
     base = run.origin;
     ({ sites: [site] } = await run.status());
     assert.equal((await run.status()).state, 'off', 'nothing starts by itself');
@@ -117,7 +125,7 @@ describe('a project that runs', () => {
   });
 
   test('another website gets nothing of it', async () => {
-    for (const headers of [{ host: 'evil.example' }, { origin: 'http://evil.example' }, { origin: PAGE }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'script' }, { 'sec-fetch-site': 'same-site', 'sec-fetch-dest': 'empty' }]) {
+    for (const headers of [{ host: 'evil.example' }, { origin: 'http://evil.example' }, { origin: PAGE }, { origin: 'null' }, { referer: 'http://evil.example/' }, { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'script' }, { 'sec-fetch-site': 'same-site', 'sec-fetch-dest': 'empty' }]) {
       assert.equal((await get(`${base}/asked`, { headers })).status, 403, JSON.stringify(headers));
     }
     assert.equal((await get(`${base}/`, { headers: { 'sec-fetch-site': 'same-site', 'sec-fetch-dest': 'iframe' } })).status, 200);
@@ -164,10 +172,99 @@ test('a project that does not start says why, and one that ends later too', asyn
   } finally { await run.close(); }
 });
 
+// A program of its own for each start, which writes its number down and takes its time to end.
+const SLOW = `
+require('fs').appendFileSync('pids', process.pid + ' ');
+process.on('SIGTERM', () => setTimeout(() => process.exit(0), 300));
+const s = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html'); r.end('x'); }).listen(0, () => console.log('http://localhost:' + s.address().port));
+`;
+const isGone = (pid) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+
+test('of several starts one runs, and none outlives a stop or the end of Conflab', async () => {
+  const root = await project({ 'package.json': { scripts: { dev: 'node a.js' } }, 'a.js': SLOW });
+  const pids = async () => (await fsp.readFile(path.join(root, 'pids'), 'utf8').catch(() => '')).trim().split(' ').filter(Boolean).map(Number);
+  const run = await startProjectRun({ root, parents: () => [PAGE] });
+  const on = () => until(async () => (await run.status()).state === 'on');
+  const { sites: [site] } = await run.status();
+  await run.start(site);
+  await on();
+  await Promise.all([run.start(site), new Promise((r) => { setTimeout(r, 150); }).then(() => run.start(site)), run.start(site)]);
+  await on();
+  await until(async () => (await pids()).filter((p) => !isGone(p)).length === 1);
+  const started = run.start(site);
+  await run.stop();
+  await started;
+  assert.equal((await run.status()).state, 'off');
+  const last = run.start(site);
+  await run.close();
+  await last;
+  await new Promise((r) => { setTimeout(r, 700); });
+  assert.deepEqual((await pids()).filter((p) => !isGone(p)), []);
+});
+
+test('the site is shown, not another program that answers at an address in its words', async () => {
+  const other = http.createServer((q, r) => { r.writeHead(404, { 'content-type': 'text/html' }); r.end('an API'); });
+  await new Promise((r) => { other.listen(0, 'localhost', r); });
+  const { port } = other.address();
+  const root = await project({ 'package.json': { scripts: { dev: 'node a.js' } },
+    'a.js': `console.log('API on http://localhost:${port}'); setTimeout(() => { const s = require('http').createServer((q, r) => {
+      r.writeHead(200, { 'content-type': q.url === '/events' ? 'text/event-stream' : 'text/html' });
+      if (q.url === '/events') { r.flushHeaders(); return; }
+      r.write('<!doctype html><title>slow</title>first'); if (q.url === '/slow') return; r.end('<p>the site ' + q.url); }).listen(0, 'localhost', () => {
+      console.log('http://localhost:' + s.address().port + '/app/'); for (let i = 0; i < 900; i++) console.log('a warning'); }); }, 900);` });
+  const run = await startProjectRun({ root, parents: () => [PAGE] });
+  try {
+    await run.start((await run.status()).sites[0]);
+    const s = await until(async () => { const v = await run.status(); return v.state === 'on' && v; });
+    assert.equal(s.path, '/app/');
+    assert.match((await get(s.frame + s.path, { headers: { accept: 'text/html' } })).body, /^<!doctype html><script src="\/-conflab\.js" data-site><\/script><title>slow<\/title>first<p>the site \/app\/$/);
+    // What comes bit by bit is passed on as it comes.
+    const begins = (at) => new Promise((resolve, reject) => {
+      const q = http.get(s.frame + at, { headers: { accept: 'text/html' } }, (r) => { if (at === '/events') { q.destroy(); resolve('open'); } else r.once('data', (d) => { q.destroy(); resolve(String(d)); }); });
+      q.on('error', reject);
+      setTimeout(() => reject(new Error('held back')), 5000).unref();
+    });
+    assert.equal(await begins('/events'), 'open');
+    assert.match(await begins('/slow'), /slow/);
+  } finally { await run.close(); other.close(); }
+});
+
+test('an install shows what it runs of the project\'s own, and what changed meanwhile is not started', async () => {
+  const root = await project({
+    'package.json': { scripts: { dev: 'node a.js', postinstall: 'node change.js' }, dependencies: { own: 'file:own' } }, 'own/package.json': { name: 'own', version: '1.0.0' },
+    'change.js': "const fs = require('fs'); fs.writeFileSync('package.json', fs.readFileSync('package.json', 'utf8').replace('node a.js', 'node b.js'));",
+    'b.js': "require('fs').writeFileSync('ran', '')",
+  });
+  const run = await startProjectRun({ root, env: { ...process.env, npm_config_cache: path.join(root, 'c'), npm_config_audit: 'false' }, parents: () => [PAGE] });
+  try {
+    const { sites: [site] } = await run.status();
+    assert.equal(site.commands[0].is, 'node change.js');
+    await run.start(site);
+    const s = await until(async () => { const v = await run.status(); return v.state === 'failed' && v; });
+    assert.match(s.error, /has changed just now/);
+    assert.equal(await fsp.stat(path.join(root, 'ran')).catch(() => null), null);
+    await run.start({ ...s.sites[0] });
+    await until(async () => fsp.stat(path.join(root, 'ran')).catch(() => null));
+  } finally { await run.close(); }
+});
+
+test('what a project leaves behind when it ends by itself goes too', { skip: process.platform === 'win32' && 'Windows cannot find it' }, async () => {
+  const root = await project({ 'package.json': { scripts: { dev: 'node a.js' } },
+    'a.js': "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); require('fs').writeFileSync('pid', String(c.pid)); process.exit(1);" });
+  const run = await startProjectRun({ root, parents: () => [PAGE] });
+  try {
+    await run.start((await run.status()).sites[0]);
+    await until(async () => (await run.status()).state === 'failed');
+    const pid = Number(await fsp.readFile(path.join(root, 'pid'), 'utf8'));
+    await until(() => isGone(pid), 5000);
+  } finally { await run.close(); }
+});
+
 test('installed packages never come into the project\'s changes', async () => {
   const root = await project({ 'package.json': { scripts: { dev: 'node -e 0' }, dependencies: { own: 'file:own' } }, 'own/package.json': { name: 'own', version: '1.0.0' } });
   await git(root, ['init', '-q']);
-  const run = await startProjectRun({ root, env: { ...process.env, npm_config_cache: path.join(root, '.git', 'c'), npm_config_audit: 'false' }, parents: () => [PAGE] });
+  await fsp.rm(path.join(root, '.git', 'info'), { recursive: true, force: true });
+  const run = await startProjectRun({ root, env: { ...process.env, npm_config_cache: path.join(root, '.git', 'c'), npm_config_audit: 'false' }, parents: () => [PAGE], passOver: (dir) => passOverPackages(root, dir) });
   try {
     await run.start((await run.status()).sites[0]);
     await until(async () => (await run.status()).state === 'failed');   // it ends at once, with nothing to show

@@ -253,11 +253,11 @@ export function createPreviews({ h, icon, setText, keepPlace, post, addToDraft, 
     asking ??= fetch('/api/site').then((res) => res.json()).then((json) => { if (json.ok) { site = json.site; drawSite(); } }).catch(() => {}).finally(() => { asking = null; });
     return asking;
   };
-  const siteFrame = () => h('iframe', { src: site.frame + (page && isAddress(page) ? page.slice(1) : ''), title: 'The running project', sandbox: 'allow-scripts allow-same-origin allow-forms', referrerpolicy: 'no-referrer', allow: '' });
+  const siteFrame = () => h('iframe', { src: site.frame + (isAddress(page) ? page : site.path), title: 'The running project', sandbox: 'allow-scripts allow-same-origin allow-forms', referrerpolicy: 'no-referrer', allow: '' });
   const siteBtnText = h('span', {});
   siteBtn.append(icon('play'), siteBtnText);
   siteBtn.addEventListener('click', () => { if (open?.site) close(true); else openSite(siteBtn); });
-  function openSite(button, address = '/') {
+  function openSite(button, address = '') {
     from = button;
     const was = open;
     if (pointing) setPointing(false);
@@ -314,7 +314,7 @@ export function createPreviews({ h, icon, setText, keepPlace, post, addToDraft, 
         } }, 'Add this to my message')) : null,
         h('p', {}, 'Conflab starts the project\'s own command and shows the site here, for you only. This is the project\'s code: it can do on your computer whatever you can, and everyone in the session can change it. Start it only if you trust them.'),
         ...site.sites.map((one) => h('div', { class: 'one' }, one.dir === '.' ? null : h('p', {}, 'In the folder ', h('strong', {}, one.dir)),
-          ...one.commands.flatMap((c) => [h('code', { class: 'mono' }, c.run.join(' ')), h('p', { class: 'is' }, c.is ? `runs: ${c.is}` : 'installs the packages the project needs, from the internet')]),
+          ...one.commands.flatMap((c, i) => [h('code', { class: 'mono' }, c.run.join(' ')), h('p', { class: 'is' }, i < one.commands.length - 1 ? `installs the packages the project needs, from the internet. They can run code of their own.${c.is ? ` Then runs: ${c.is}` : ''}` : `runs: ${c.is}`)]),
           h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-solid', onclick: (e) => startSite(one, e.currentTarget) }, one.commands.length > 1 ? 'Install and start' : failed ? 'Start again' : 'Start'))))].filter(Boolean));
     }
     if (focused && !siteBox.contains(document.activeElement)) title.focus({ preventScroll: true });

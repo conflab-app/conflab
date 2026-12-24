@@ -357,10 +357,10 @@ A page that must be built first, as in many app projects, does not show here: it
 - It runs for you only. The others start it on their own computers, if they want to.
 - Most projects show a change by themselves when an answer changed a file. If not, click **Reload**, or **Stop** and start again.
 - **Mark something** works here too. The note names the page, such as `/about`.
-- **Open in browser** shows the site in your own browser. Some sign-ins, pop-up windows and downloads work only there.
+- **Open in browser** shows the site in your own browser. Some things work only there: some sign-ins, pop-up windows, downloads, and a site with a separate API that answers one address only.
 - **Stop** ends it, and so does closing the project in Conflab.
 - If it does not start, the panel shows what the project said. With control, **Add this to my message** puts that in your prompt box.
-- Installing can change files of the project, such as `package-lock.json`. They are then listed as your own changes. The packages themselves (`node_modules`) are never shared.
+- The installed packages (`node_modules`) are never shared.
 
 
 ### Review local changes

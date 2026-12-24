@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { ConflabError } from './errors.mjs';
 import { startPreviews } from './previews.mjs';
 import { startProjectRun } from './project-run.mjs';
+import { passOverPackages } from './codesync.mjs';
 
 const HOST = '127.0.0.1';
 const PORT_TRIES = 20;
@@ -215,7 +216,8 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
   const parents = () => [HOST, 'localhost'].map((h) => `http://${h}:${actualPort}`);
   const shows = typeof engine.previewOf === 'function';
   const previews = shows ? await startPreviews({ root: engine.root, parents }) : null;
-  const site = shows ? await startProjectRun({ root: engine.root, env: engine.env, parents, clean: (text) => technical(text) ?? '' }) : null;
+  const site = shows ? await startProjectRun({ root: engine.root, env: engine.env, parents, clean: (text) => technical(text) ?? '',
+    passOver: (dir) => engine.enqueue(() => passOverPackages(engine.root, dir)) }) : null;
   const clients = new Set();
 
   const write = (res, chunk) => {

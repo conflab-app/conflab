@@ -1108,6 +1108,7 @@ export async function passOverPackages(root, dir) {
   const { code } = await git(root, ['check-ignore', '-q', '--', path.posix.join(dir, 'node_modules/x')], { allowFail: true });
   if (code !== 1) return;
   const { file, text } = await excludeFile(root);
+  await fsp.mkdir(path.dirname(file), { recursive: true }).catch(cannotKeep);
   await writeExclude(file, `${text ?? ''}${text && !text.endsWith('\n') ? '\n' : ''}node_modules/\n`);
 }
 
