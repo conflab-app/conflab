@@ -569,7 +569,7 @@ describe('server', () => {
     try {
       const r = await post(s, '/api/request');
       assert.equal(r.status, 500);
-      assert.deepEqual(r.json, { ok: false, error: { code: 'internal', message: 'Something went wrong. See the terminal.' } });
+      assert.deepEqual(r.json, { ok: false, error: { code: 'internal', message: 'Something unexpected went wrong in Conflab. Try again. If it stays, close Conflab and open it again.' } });
       assert.ok(logged.join('\n').includes('boom'), 'the stack goes to the terminal');
       const c = await post(s, '/api/request/cancel');
       assert.equal(c.status, 409);
@@ -687,7 +687,7 @@ test('POST /api/session/start takes the first prompt with the title, and gives a
     const plain = await post(s, '/api/session/start', { title: 'U' });
     assert.deepEqual(plain.json, { ok: true, view: { rev: 3, session: { id: 's' } } }, 'nothing more without one');
     await post(s, '/api/session/start', { title: 'V', prompt: 7 });
-    assert.deepEqual(stub.calls, [['T', 'hello', { share: undefined }], ['U', undefined, { share: undefined }], ['V', '', { share: undefined }]], 'a prompt that is not text is an empty one: refused as such');
+    assert.deepEqual(stub.calls, [['T', 'hello', { share: undefined, mine: undefined }], ['U', undefined, { share: undefined, mine: undefined }], ['V', '', { share: undefined, mine: undefined }]], 'a prompt that is not text is an empty one: refused as such');
   } finally {
     await s.close();
   }
@@ -714,7 +714,7 @@ describe('conflab command', () => {
     const r = await cli(['--no-open'], dir);
     assert.equal(r.code, 1);
     assert.match(r.stderr, /^Conflab: /);
-    assert.match(r.stderr, /origin/);
+    assert.match(r.stderr, /only on this computer so far/);
     assert.ok(!r.stderr.includes('    at '), 'no stack');
   });
 

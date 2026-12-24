@@ -622,9 +622,9 @@ test('join review 3: a folder with changes of its own is refused before anything
     const before = await joinLeft(rootB, 'dirty-join');
     const c = await cost(() => B.joinSession('dirty-join').then(() => null, (err) => err));
     assert.equal(c.value?.code, 'dirty');
-    assert.equal(c.value.message, 'You have changes of your own in this folder. Move them out of this folder, or put them away with \"git stash -u\" (\"git stash pop\" brings them back), then join again.');
+    assert.equal(c.value.message, 'This folder has 1 new file that is not saved in Git yet: "mine.txt".');
     assert.equal(c.network, 0, 'nothing fetched');
-    assert.ok(c.git <= 2 + NAMES_GIT, `${c.git} git processes`);
+    assert.ok(c.git <= 3 + NAMES_GIT, `${c.git} git processes`);   // one asks whether Git is in the middle of something
     assert.deepEqual(await joinLeft(rootB, 'dirty-join'), before);
     assert.deepEqual(await peopleOnRemote(w, 'dirty-join'), ['karl']);
     assert.equal(B.view().session, null);
@@ -645,7 +645,7 @@ test('join review 4: the folder cannot be switched after the fetch: I am in the 
     const err = await B.joinSession('stuck').then(() => null, (e) => e);
     assert.equal(err?.code, 'not-switched', String(err));
     assert.match(err.message, /^You joined this session, but this folder could not be switched to conflab\/stuck: /);
-    assert.match(err.message, /index\.lock/);
+    assert.match(err.message, /using this folder with Git/);
     assert.match(err.message, /Fix that, then join the session again\.$/);
     assert.ok(!err.message.includes(rootB), 'no path of this computer');
     assert.deepEqual(await peopleOnRemote(w, 'stuck'), ['karl', 'tobias'], 'joined on the remote');
@@ -756,13 +756,13 @@ test('a join of a session that is not there says so as before; one whose code br
     await A.init();
     await A.startSession('Half');
     await B.init();
-    await assert.rejects(B.joinSession('nowhere'), { code: 'no-session', message: 'This session does not exist on the shared repository.' });
+    await assert.rejects(B.joinSession('nowhere'), { code: 'no-session', message: 'This session is not on GitHub any more. Someone may have removed it there.' });
     assert.equal(fs.existsSync(await dataDir(rootB, 'nowhere')), false);
 
     await git(w.world.remote, ['update-ref', '-d', 'refs/heads/conflab/half']);
     const err = await B.joinSession('half').then(() => null, (e) => e);
     assert.equal(err?.code, 'git');
-    assert.match(err.message, /couldn't find remote ref refs\/heads\/conflab\/half/);
+    assert.match(err.message, /not on GitHub any more/);
     assert.equal(fs.existsSync(await dataDir(rootB, 'half')), false, 'no data worktree made');
     assert.deepEqual(await peopleOnRemote(w, 'half'), ['karl']);
     assert.equal(await branchOf(rootB), 'main');

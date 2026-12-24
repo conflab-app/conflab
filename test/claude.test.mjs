@@ -1477,6 +1477,8 @@ test('standingInstructions asks for the lines in the form that is read, and says
   assert.match(text, /^RULED OUT: <.*> \| WHY: <.*>$/m);
   assert.match(text, /^DECIDED \(REPLACES 7\): <.*> \| WHY: <.*>$/m);
   assert.match(text, /at most five/);
+  // What the people decide in their own words counts, each choice for itself; an idea they weigh does not.
+  assert.match(text.replace(/\s+/g, ' '), /first the prompt itself, then your own work.*an idea they are only weighing, is no decision.*One choice for each line, never two in one/);
   // What an entry is, and what it is not.
   const flat = text.replace(/\s+/g, ' ');
   assert.match(flat, /something the people in this session decided about the project/);

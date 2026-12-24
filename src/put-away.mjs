@@ -27,7 +27,8 @@ export const notLookedAt = async (root) => new Set(nulList((await git(root, ['ls
 
 // Puts `files` away for session `id`: { path, gone } (codesync.changedEntries), and files that Git does not list as
 // changes. A project inside the project stays as it is. onStored() is called when all of it is in the stash.
-export async function putAway(root, id, now, files, onStored) {
+// anew: always in a stash of its own.
+export async function putAway(root, id, now, files, onStored, { anew = false } = {}) {
   const [base, head] = [(await git(root, ['rev-parse', 'HEAD'])).stdout.trim(), await filesOf(root, 'HEAD')];
   const key = foldsNames(root) ? fold : (p) => p;
   const at = new Map();   // name -> what was there: a file or a link, or undefined
@@ -77,7 +78,7 @@ export async function putAway(root, id, now, files, onStored) {
     const [marked, kept, exact] = [await filesOf(root, i), await filesOf(root, w), await filesOf(root, b)];
     if (mine.length || gone.length || staged.some((s) => s.is && !sameVersion(s.is, kept.get(s.p)))) {
       // What a try that did not end has put away already is not put away twice.
-      const last = await latestAside(root, id);
+      const last = anew ? null : await latestAside(root, id);
       const old = last && await stashParts(root, last.sha);
       const has = old?.bytes && old.base === base && await (async () => {
         const [m, t, e] = [await filesOf(root, old.index), await filesOf(root, last.sha), await filesOf(root, old.bytes)];

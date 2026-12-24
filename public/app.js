@@ -15,7 +15,7 @@ import {
   turnElsewhere, stopLabel, stopShown, problemNotice, elsewhereLine,
   SENDING_MARK, promptOnItsWay, timingsLines, clockTime, currentStep, workingWords, stepClock, spokenWords,
   startFormWords, firstPromptBack, joinWords, sessionHint, newerSession,
-  PUBLIC_LINE, PUBLIC_WHO, PUBLIC_AGREE, NOW_PUBLIC, publicState, TRUST_TITLE, TRUST_FACTS, takeWords, unsharedWords,
+  PUBLIC_LINE, PUBLIC_WHO, PUBLIC_AGREE, NOW_PUBLIC, publicState, TRUST_TITLE, TRUST_FACTS, takeWords, unsharedWords, ownFilesWords, withLinks,
   CLAUDE_PAY_CHOICES, API_ACCOUNT, API_NO_KEY, API_CONFIRM, API_SIGN_IN, claudeSignIn, payHeld, problemOver, barsOnce, leftoverBar, costText,
   AI_CHOICES, USAGE_URL, CHATGPT_SETTINGS_URL, signOutNote, PLAN_NOTICE, PLAN_OFFER, PLANS_URL, aiSaid, myAi, aiOf, turnAi, lastPromptAi, aiState, aiBar, chatgptAccounts, chatgptKept, chatgptTrial, checkResult, planInUse, hitPlanLimit, modelOptions,
   PRESS_PAUSE, NO_WAY_BACK, pressedAgain, answerTitle, emptyWords, formRoom, wordingBefore, errorShown, dismissalOver, OUTSIDE_BUSY,
@@ -221,8 +221,8 @@ async function post(path, body = {}, button = null, { background = false, whole 
     try { json = await res.json(); } catch { /* not JSON */ }
     if (!json?.ok) {
       if (!background) {
-        localError = res.status === 401 ? 'Conflab on this computer was restarted. Open the new link printed in your terminal.'
-          : json?.error?.message || 'Something went wrong. See the terminal.';
+        localError = res.status === 401 ? 'Conflab on this computer was restarted or stopped. Close this window and open Conflab again. If you started it in a terminal, use the new link there.'
+          : json?.error?.message || 'Something unexpected went wrong in Conflab. Try again. If it stays, close Conflab and open it again.';
         errorDetails = json?.error?.details ? { of: localError, text: json.error.details } : null;
         // The project turned public while the session was open: asked here, and then done after all.
         if (json?.error?.code === 'public-project' && !changesSession && !asked) {
@@ -244,7 +244,7 @@ async function post(path, body = {}, button = null, { background = false, whole 
     return whole ? json : json.view ?? json;
   } catch {
     if (!background) {
-      localError = 'Lost contact with Conflab on this computer. Is it still running?';
+      localError = 'Conflab on this computer does not answer. If it does not come back by itself, close Conflab and open it again.';
       render();
     }
     return null;
@@ -256,6 +256,12 @@ async function post(path, body = {}, button = null, { background = false, whole 
     }
   }
 }
+
+// What an error's place shows: its text, with links, and what Git or this computer said behind Details.
+const errorBody = (text) => [...withLinks(text).map((p) => (p.url ? h('a', { href: p.url, target: '_blank', rel: 'noopener noreferrer' }, p.url.replace('https://', '')) : p.text)),
+  errorDetails?.of === text ? h('details', { class: 'err-details' }, h('summary', {}, 'Details'), h('code', { class: 'mono' }, errorDetails.text)) : null];
+// Lines { text } and lists { items } of a notice (unsharedWords, ownFilesWords).
+const noticeLines = (lines) => lines.map(({ text, items }) => (items ? h('ul', {}, items.map((t) => h('li', {}, t))) : h('p', {}, text)));
 
 function connect() {
   const es = new EventSource(`/api/events?t=${encodeURIComponent(token)}`);
@@ -332,22 +338,26 @@ function agreeToPublic({ label = '', title = 'Join a session', go: goText = 'Joi
 // Joins a session, after the warning when the project is public. The engine may know that before
 // this page does, and refuses: then the warning is shown and the join tried again.
 // -> the view, or null.
-// who: { same } or { name }, the answer to "is that you?" (askWho).
+// who: { same } or { name }, the answer to "is that you?" (askWho); { mine }, the one to askOwnFiles.
 async function joinSession(id, label, button, ask = publicState(view).ask, who = {}) {
   if (!view?.project?.trustTold && !await askTrust()) return null;
   if (ask && !await agreeToPublic({ label })) return null;
   let refused = null;
   let name = '';
+  let own = null;
   const joined = await post('/api/session/join', { id, ...who }, button, { onError: (code, err) => {
-    if (!['public-project', 'same-name', 'id-taken'].includes(code)) return;
+    own = err?.own ?? null;
+    if (!own && !['public-project', 'same-name', 'id-taken'].includes(code)) return;
     refused = code;
     name = err?.name || who.name || view.me.name;
     localError = null;
   } });
+  if (own) return await askOwnFiles(own) ? joinSession(id, label, button, false, { ...who, mine: own.id }) : null;
+  if (joined?.kept) { kept = joined.kept; renderBars(); }
   if (refused === 'public-project') return joinSession(id, label, button, true, who);
   if (refused) {
     const answer = await askWho(name, refused === 'id-taken');
-    return answer && joinSession(id, label, button, false, answer);
+    return answer && joinSession(id, label, button, false, { ...answer, mine: who.mine });
   }
   return joined;
 }
@@ -398,6 +408,14 @@ function askTrust() {
     h('button', { type: 'submit', class: 'btn btn-solid', autofocus: true }, 'I understand'))));
 }
 
+// Files of the person's own that are not saved in Git, before a join. -> whether they agreed to what happens to them.
+function askOwnFiles(own) {
+  const { lines, button } = ownFilesWords(own, true);
+  return ask('You have files here that are not saved yet', (done) => h('div', { class: 'start-form' }, h('div', { class: 'start-extra' }, noticeLines(lines)),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn btn-ghost', onclick: () => done(false) }, 'Cancel'),
+      h('button', { type: 'button', class: 'btn btn-solid', autofocus: true, onclick: () => done(true) }, button))));
+}
+
 // Someone in the session has my name (taken: with no way to be them). -> { same: true, name }, { name } or null.
 function askWho(name, taken) {
   return ask(`Someone called ${name} is already in this session`, (done) => {
@@ -428,14 +446,21 @@ function makeStartForm() {
   const warning = publicWarning('start');
   const unknown = h('div', { class: 'start-help', role: 'status' });
   const trust = h('div', { class: 'start-trust' }, h('strong', {}, TRUST_TITLE), trustFacts());
-  // Saved work that only this computer has: said once the engine found it, and shared with the next Start.
+  // Files of the person's own that are not saved in Git, and saved work that only this computer has: each said once the
+  // engine found it. The next Start leaves the first out and shares the second.
   const extra = h('div', { class: 'start-extra', role: 'alert', hidden: true });
   let share = null;
-  const showExtra = (found) => {
-    share = found?.head ?? null;
-    extra.hidden = !found;
-    extra.replaceChildren(...(found ? unsharedWords(found).map(({ text, items }) => (items ? h('ul', {}, items.map((t) => h('li', {}, t))) : h('p', {}, text))) : []));
-    setText(go, startFormWords(false, false, undefined, !!found).button);
+  let mine = null;
+  let goWord = 'Start';
+  const showExtra = (found, own = null) => {
+    if (found) share = found.head;
+    if (own) mine = own.id;
+    if (!found && !own) share = mine = null;
+    const words = own ? ownFilesWords(own) : found ? { lines: unsharedWords(found), button: startFormWords(false, false, undefined, true).button } : null;
+    goWord = words?.button ?? startFormWords(false).button;
+    extra.hidden = !words;
+    extra.replaceChildren(...(words ? noticeLines(words.lines) : []));
+    setText(go, goWord);
   };
   const what = h('div', { class: 'start-help' });
   const plan = planLine('start-help');
@@ -462,7 +487,7 @@ function makeStartForm() {
     const ai = myAi(view);
     input.placeholder = `What should ${ai} do first?`;
     input.setAttribute('aria-label', `First message to ${ai}`);
-    setText(what, `Start with a clean folder. People on this project can join, read the chat and see the session’s code and ${ai}’s changes.`);
+    setText(what, `People on this project can join, read the chat and see the session’s code and ${ai}’s changes.`);
     plan.hidden = !planInUse(view);
     if (!starting) trust.hidden = view?.project?.trustTold !== false;
     setText(from, [view?.project?.name, view?.project?.branch || 'where this folder is now'].join('  ·  '));
@@ -492,8 +517,8 @@ function makeStartForm() {
   dialog.addEventListener('cancel', (e) => { if (starting) e.preventDefault(); });
   dialog.addEventListener('close', () => { if (!starting) showExtra(null); });
   const showStarting = (on) => {
-    const words = startFormWords(on, false, undefined, !!share);
-    setText(go, words.button);
+    const words = startFormWords(on);
+    setText(go, on ? words.button : goWord);
     setText(note, words.note);
     input.readOnly = name.readOnly = warning.tick.disabled = on;
     preview();
@@ -512,15 +537,20 @@ function makeStartForm() {
     let made = null;
     let refused = false;   // public, which the engine knew before this page did: the warning says it
     let found = null;      // work only this computer has: the next Start shares it
+    let own = null;        // files not saved in Git: the next Start leaves them out
     let stopped = false;   // by the person, while it waited for the sign-in: the message is still in the form
+    let said = null;
     try {
-      if (!warning.needed || await post('/api/public/accept', {}, go)) made = await post('/api/session/start', { title, prompt: text, share }, go, {
+      if (!warning.needed || await post('/api/public/accept', {}, go)) made = await post('/api/session/start', { title, prompt: text, share, mine }, go, {
         whole: true, onError: (code, err) => {
           if (code === 'session-exists') conflicts.add(id);
           refused = code === 'public-project';
           stopped = code === 'stopped';
           if (code === 'unshared') found = err.unshared;
-          if (refused || stopped || found) localError = null;
+          own = err?.own ?? null;
+          // Said in the form, and only there.
+          said = localError;
+          localError = null;
         },
       });
     } finally {
@@ -529,15 +559,20 @@ function makeStartForm() {
     }
     if (!made) {
       if (refused) { warning.show(true); warning.tick.focus(); }
-      else if (found) { showExtra(found); go.focus(); }
+      else if (found || own) { showExtra(found, own); extra.scrollIntoView({ block: 'nearest' }); go.focus(); }
       else if (stopped) input.focus();
-      else if (collision.hidden) setText(error, localError || 'Could not start this session. Try again.');
+      else if (collision.hidden) {
+        error.replaceChildren(...errorBody(said || localError || 'Could not start this session. Try again.').filter(Boolean));
+        localError = null;
+        renderBars();
+      }
       else name.focus();
       return;
     }
     dialog.close();
     form.reset();
     showExtra(null);
+    if (made.view.kept) kept = made.view.kept;
     if (!view?.project?.trustTold) post('/api/trust/told', {}, null, { background: true });
     preview();
     const destination = made.view.session.id;
@@ -1121,13 +1156,12 @@ function renderBars() {
   if (lostContact) {
     bars.push(h('div', { class: 'slim error', role: 'alert' }, icon('offline'), h('span', { class: 'text' },
       lostContact === 'closed'
-        ? 'Conflab on this computer was restarted or stopped. Open the new link printed in your terminal.'
-        : 'Lost contact with Conflab on this computer. Is it still running?')));
+        ? 'Conflab on this computer was restarted or stopped. Close this window and open Conflab again. If you started it in a terminal, use the new link there.'
+        : 'Conflab on this computer does not answer. If it does not come back by itself, close Conflab and open it again.')));
   }
   if (err) {
     bars.push(h('div', { class: once.offer ? 'slim error offers' : 'slim error', role: 'alert' }, icon('warn'),
-      h('div', { class: 'text' }, err, hintOf(once.offer),
-        errorDetails?.of === err ? h('details', { class: 'err-details' }, h('summary', {}, 'Details'), h('code', { class: 'mono' }, errorDetails.text)) : null),
+      h('div', { class: 'text' }, errorBody(err), hintOf(once.offer)),
       once.offer?.actions.length ? h('div', { class: 'row' }, aiButtons(once.offer.actions)) : null,
       close('close-error', () => { dismissedError = err; localError = null; renderBars(); focusMain(); }),
       commandEl(once.offer)));

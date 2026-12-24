@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { ConflabError } from './errors.mjs';
+import { gitWords, known, OFFLINE, TOO_SLOW } from './git-words.mjs';
 import { isValidId, slugify, cleanText, personId, personIds, sameName } from './ids.mjs';
 import {
   GitError, git, headSha, currentBranch, remoteSha, originUrl, isOfflineError, gitDir, isSha, knownCommits, gitStats,
@@ -174,9 +175,14 @@ function ownView(rows, before) {
 // The names for a text about them. There can be very many, and every view is sent whole.
 const NAMES_SENT = 100;
 const namesOf = (names) => (names.length > NAMES_SENT ? [...names.slice(0, NAMES_SENT), `${names.length - NAMES_SENT} more`] : [...names]);
-// -u: without it, git leaves new files where they are and says there is nothing to put away.
-const PUT_AWAY = 'Move them out of this folder, or put them away with "git stash -u" ("git stash pop" brings them back)';
-const JOIN_DIRTY = `You have changes of your own in this folder. ${PUT_AWAY}, then join again.`;
+const NOT_SHARED_YET = (then) => `This folder has changes that are not shared with the open session yet. Share them, or set them aside, before ${then} another session.`;
+// own: codesync.ownFiles.
+const ownText = ({ fresh, changed, rows, more }) => {
+  const n = (count, what) => (count ? [`${count} ${what} file${count === 1 ? '' : 's'}`] : []);
+  const names = rows.slice(0, 3).map((r) => `"${r.name}"`).join(', ');
+  return `This folder has ${[...n(fresh, 'new'), ...n(changed, 'changed')].join(' and ')} that ${fresh + changed === 1 ? 'is' : 'are'} not saved in Git yet: ${names}${more || rows.length > 3 ? ' and more' : ''}.`;
+};
+const NOT_ON_GITHUB = 'This project is only on this computer so far, and Conflab needs it on GitHub, where the others can get it. To put it on GitHub, add this folder to GitHub Desktop (https://github.com/apps/desktop) and click "Publish repository". Then open it here again.';
 const NO_COMMITS = 'This project is still empty, and a session needs something to start from. Open the project on GitHub and add a README there, '
   + 'then run "git pull" in this folder and try again.';
 const NO_IDENTITY = 'Git does not know who you are yet, so your work could not be saved. In a terminal, run '
@@ -276,7 +282,7 @@ function withImages(text, images) {
 // The pictures pasted with a prompt, as paths.
 const pictures = ({ images }) => images?.files?.map((f) => f.file) ?? [];
 
-const refused = (reason, tool = 'claude') => new ConflabError('not-allowed', (reason === 'turn-running' ? busyRun(tool) : REFUSED[reason]) ?? 'That is not possible right now.', { reason });
+const refused = (reason, tool = 'claude') => new ConflabError('not-allowed', (reason === 'turn-running' ? busyRun(tool) : REFUSED[reason]) ?? 'The session has moved on, so that is not possible any more. Look at what is on the page now, then try again.', { reason });
 const badEntry = () => new ConflabError('bad-input', 'An entry needs words of its own, and must be either decided or ruled out.');
 const badPrompt = () => new ConflabError('bad-input', 'A prompt must have between 1 and 100000 characters.');
 // A promise's outcome as Promise.allSettled gives it: never rejects.
@@ -369,7 +375,7 @@ async function net(promise) {
   try {
     return await promise;
   } catch (err) {
-    if (isOfflineError(err)) throw new ConflabError('offline', 'Cannot reach the shared repository.');
+    if (isOfflineError(err)) throw new ConflabError('offline', known(err.stderr) ?? OFFLINE, { stderr: err.stderr });
     throw err;
   }
 }
@@ -380,8 +386,8 @@ async function netTimed(promise) {
   try {
     return await promise;
   } catch (err) {
-    if (err?.timedOut) throw new ConflabError('timeout', 'Git took too long and was stopped.');
-    if (isOfflineError(err)) throw new ConflabError('offline', 'Cannot reach the shared repository.');
+    if (err?.timedOut) throw new ConflabError('timeout', TOO_SLOW, { stderr: err.stderr });
+    if (isOfflineError(err)) throw new ConflabError('offline', known(err.stderr) ?? OFFLINE, { stderr: err.stderr });
     throw err;
   }
 }
@@ -708,7 +714,7 @@ export class Engine extends EventEmitter {
       if (aside && !err.detail?.aside) err.detail = { ...(err.detail ?? {}), aside };
       return err;
     }
-    if (err instanceof GitError) return new ConflabError('git', this.shown(err), aside ? { aside } : undefined);
+    if (err instanceof GitError) return new ConflabError('git', this.shown(err), { stderr: err.stderr, ...(aside && { aside }) });
     return err;
   }
 
@@ -747,11 +753,13 @@ export class Engine extends EventEmitter {
     return p;
   }
 
-  // An error as the page may show it: no credentials, project path, home folder or key.
-  shown(err) {
-    const raw = err instanceof ConflabError ? err.message : String(err?.message ?? err);
-    const noCreds = raw.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1');
-    return maskSecrets(cleanPaths(noCreds, this.tidy)).trim().slice(0, 500);
+  // An error as the page may show it: no credentials, project path, home folder or key. Of a Git command that failed, what
+  // it means (gitWords), never the command; what Git said is for the page's Details (`most`: how much of that).
+  shown(err, most = 500) {
+    const raw = err instanceof GitError ? gitWords(err) : err instanceof ConflabError ? err.message : String(err?.message ?? err);
+    const noCreds = raw.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, '$1')
+      .replace(/\b(authorization: *).*/gi, '$1…').replace(/([?&][\w-]*(?:token|key|secret|password|sig|signature)=)[^\s&'"]+/gi, '$1…');
+    return maskSecrets(cleanPaths(noCreds, this.tidy)).trim().slice(0, most);
   }
 
   noteFailure(err) {
@@ -1489,7 +1497,12 @@ export class Engine extends EventEmitter {
     return this.act(async () => {
       const url = await originUrl(this.root);
       if (url === null) {
-        throw new ConflabError('no-remote', 'This project is not linked to a shared copy on GitHub (Git calls that link "origin"). Conflab needs a project you cloned from GitHub.');
+        const links = (await git(this.root, ['remote'], { allowFail: true })).stdout.split('\n').filter(Boolean);
+        throw new ConflabError('no-remote', links.length
+          ? `Conflab looks for the link to GitHub under the name "origin", and here ${links.length === 1
+            ? `it is called "${links[0]}". Run "git remote rename ${links[0]} origin" in this folder`
+            : `there are ${links.length} with other names: ${links.slice(0, 3).map((n) => `"${n}"`).join(', ')}. Run "git remote -v" in this folder to see where each one goes, and give the right one that name: "git remote rename <name> origin"`}, then open it here again.`
+          : NOT_ON_GITHUB);
       }
       this.remote = displayRemote(url);
       this.tidy = { root: [this.root, ...[await fsp.realpath(this.root).catch(() => null)].filter(Boolean)], home: [os.homedir()] };
@@ -1513,6 +1526,11 @@ export class Engine extends EventEmitter {
           if (err?.code !== 'folder-held') throw err;
           kept = true;
           this.noteFailure(err);
+        });
+      }
+      if (!kept) {
+        await this.finishClearing().catch((err) => {
+          this.error = `Your files from before the last start or join could not be put back yet. Conflab tries again when it is opened the next time. ${this.shown(err)}`.slice(0, 500);
         });
       }
       this.branch = await currentBranch(this.root);
@@ -1594,17 +1612,79 @@ export class Engine extends EventEmitter {
   // the way the person pays), the session is started without it and the view has
   // `firstPrompt: { ok: false, code, message }`, which the server gives the page beside the view.
   // `share`: the commit up to which the person agreed to share work that was on this computer only.
-  startSession(title, prompt, { share = null } = {}) {
-    if (prompt == null) return this.act(() => this.begin(title, null, share));
+  // `mine`: the list of the person's own files (`own.id` of a 'dirty' refusal) that they agreed to leave out of it.
+  startSession(title, prompt, { share = null, mine = null } = {}) {
+    if (prompt == null) return this.act(() => this.begin(title, null, share, mine));
     const text = typeof prompt === 'string' ? prompt.trim() : '';
-    if (!text || text.length > PROMPT_MAX) return this.act(() => this.begin(title, { refused: badPrompt() }, share));
+    if (!text || text.length > PROMPT_MAX) return this.act(() => this.begin(title, { refused: badPrompt() }, share, mine));
     const t = typeof title === 'string' ? title.trim() : '';
-    return this.sendWith(text, slugify(t, 'session'), (sending, clock) => this.begin(title, { text, sending, clock }, share));
+    return this.sendWith(text, slugify(t, 'session'), (sending, clock) => this.begin(title, { text, sending, clock }, share, mine));
+  }
+
+  // Runs a start or a join. own: { mine (see startSession), head, branch, cleared (codesync.clearFolder, once it was done),
+  // open (the session is) }. When it fails before the session is open, the person's files are as they were before; or,
+  // with the folder on the session's branch now, they stay as the person agreed to, and the message says where.
+  // -> the view, with the names of the files that are kept on this computer now (`kept`), if any.
+  async withOwnFiles(mine, run) {
+    const own = { mine, head: null, branch: null, cleared: null, open: false };
+    try {
+      const view = await run(own);
+      await own.cleared?.done().catch(() => {});   // seen again, and dropped, at the next start of Conflab
+      return own.cleared?.kept.length ? { ...view, kept: own.cleared.kept } : view;
+    } catch (err) {
+      if (!own.cleared || own.open) throw err;
+      const back = await this.asItWas(own).then((is) => is && own.cleared.undo().then(() => true)).catch(() => false);
+      if (back) throw err;
+      await own.cleared.done().catch(() => {});
+      const { stderr, technical } = err?.detail ?? {};
+      throw new ConflabError(err instanceof ConflabError ? err.code : 'git', `${codesync.whereTheyAre(own.cleared)} ${this.shown(err)}`,
+        { technical: technical || stderr || err?.stderr || this.shown(err) });
+    }
+  }
+
+  async asItWas({ head, branch }) {
+    return await headSha(this.root) === head && await currentBranch(this.root) === branch;
+  }
+
+  // A start or join that ended with Conflab itself, after it had put the person's files away: they are put back.
+  async finishClearing() {
+    const note = await codesync.notCleared(this.root);
+    if (!note) return;
+    if (!Object.hasOwn(this.local.sessions, note.id) && await this.asItWas(note)) {
+      await codesync.undoClearing(this.root, note, nameForFile(this.me.name));
+      return;
+    }
+    const aside = await codesync.latestAside(this.root, note.id);
+    await codesync.clearingTold(this.root);
+    if (Object.hasOwn(this.local.sessions, note.id)) return;   // the session has "Bring my changes back"
+    this.error = `Conflab was closed while it opened the session "${note.id}". ${codesync.whereTheyAre({ away: !!aside && aside.sha !== note.last, kept: note.kept })}`.slice(0, 500);
+  }
+
+  // Before a session is started or joined: the person's own files here (`entries`: codesync.changedEntries) are theirs to
+  // decide about. then: 'starting' or 'joining'. -> whether there are any, which they agreed to leave out of it.
+  async askOwnFiles(own, head, branch, entries, then) {
+    Object.assign(own, { head, branch });
+    if (!entries.length) return false;
+    if (this.controlTaken) throw new ConflabError('dirty', ENDED_WORK_HERE);
+    if (this.active && branch === store.codeBranch(this.active)) throw new ConflabError('dirty', NOT_SHARED_YET(then));
+    const half = await codesync.halfDone(this.root, entries, then === 'joining' ? 'join again' : 'start again');
+    if (half) throw new ConflabError('dirty', half);
+    const files = await codesync.ownFiles(this.root, head, entries, KEEP_MAX);
+    if (own.mine !== files.id) throw new ConflabError('dirty', ownText(files), { own: files });
+    return true;
+  }
+
+  async clearFolder(own, id, entries) {
+    own.cleared = await codesync.clearFolder(this.root, id, this.now(), entries, { head: own.head, branch: own.branch, who: nameForFile(this.me.name), most: KEEP_MAX });
+  }
+
+  begin(title, first, share = null, mine = null) {
+    return this.withOwnFiles(mine, (own) => this.beginWith(title, first, share, own));
   }
 
   // The body of startSession, in the queue. `first`: null, or the first prompt ({ text, sending,
   // clock }), or one refused already ({ refused }).
-  async begin(title, first, share = null) {
+  async beginWith(title, first, share, own) {
     if (!this.me) throw new ConflabError('no-session', 'Conflab has not started yet.');
     const t = typeof title === 'string' ? title.trim() : '';
     if (!t || t.length > TITLE_MAX) throw new ConflabError('bad-input', 'Give the session a name of up to 200 characters.');
@@ -1625,17 +1705,15 @@ export class Engine extends EventEmitter {
     // Whether the project is public is asked beside them, and refuses the start before anything is
     // written or Claude is started.
     const [found, at, unshared] = await this.readFolder(
-      codesync.changedPaths(this.root), codesync.startPoint(this.root, id), codesync.unshared(this.root), this.freshVisibility(),
+      codesync.changedEntries(this.root), codesync.startPoint(this.root, id), codesync.unshared(this.root), this.freshVisibility(),
     );
     this.requirePublicAccepted();
     const clash = await codesync.clashAt(this.root, at.head);
     if (clash) throw new ConflabError('names', clashStartText(clash));
     const changes = await codesync.lookAgain(this.root, at.head, found);
-    if (changes.length) throw new ConflabError('dirty', this.controlTaken ? ENDED_WORK_HERE
-      : `Start from a clean folder: this one has changes of your own (${changes.join(', ')}). `
-        + `${PUT_AWAY}, then start again.`);
+    const mine = await this.askOwnFiles(own, at.head, at.branch, changes, 'starting');
     if (this.active && at.branch === store.codeBranch(this.active) && at.head !== this.snapshot.state.codeCommit) {
-      throw new ConflabError('dirty', 'This folder has changes that are not shared with the session yet. Share them, or set them aside, before starting another session.');
+      throw new ConflabError('dirty', NOT_SHARED_YET('starting'));
     }
     // Work that only this computer has goes out with the session, and all of its history: only once they said so.
     if (unshared && share !== at.head) throw new ConflabError('unshared', UNSHARED, { unshared: { ...unshared, head: at.head } });
@@ -1691,10 +1769,12 @@ export class Engine extends EventEmitter {
     let held = null;
     let pushing = false;
     try {
-      if (local) {
+      // The person's own files are touched only once the name is known to be free.
+      if (local || mine) {
         const why = await says;
         if (why) throw why;
       }
+      if (mine) await this.clearFolder(own, id, changes);
       const startEarly = early ? (async () => {
         created = await codesync.switchToNew(this.root, id, { localCode: null });
         if (await verdict) return;
@@ -1746,6 +1826,8 @@ export class Engine extends EventEmitter {
 
     await this.dropWatch();
     this.activate(id, after, me);
+    own.open = true;
+    if (own.cleared?.away) this.asideHere = await codesync.latestAside(this.root, id);
     this.branch = store.codeBranch(id);
     // Started at the clean HEAD checked before switching.
     this.settleStep({ inStep: true, head: at.head, reason: null, files: [] });
@@ -1784,84 +1866,91 @@ export class Engine extends EventEmitter {
   // join always left it: the session is not opened, and a second join goes on from there).
   // The first time this copy joins it, someone there may have my name already: that is me on another computer
   // (`same`), or someone else, and then I join under the name `name`. Asked before anything here changes.
-  joinSession(id, { same = false, name = null } = {}) {
-    return this.act(async () => {
-      if (!this.me) throw new ConflabError('no-session', 'Conflab has not started yet.');
-      if (!isValidId(id)) throw new ConflabError('bad-input', 'Not a valid session id.');
-      const other = typeof name === 'string' ? cleanText(name, NAME_MAX) : '';
-      this.requireIdle();
-      await this.requireIdentity();
-      if (this.isNewer(id)) throw store.newerConflab();
-      const [changed, here] = await this.readFolder(
-        codesync.changedPaths(this.root), codesync.herePoint(this.root), this.freshVisibility(),
-      );
-      this.requirePublicAccepted();
-      if ((await codesync.lookAgain(this.root, here.head, changed)).length) throw new ConflabError('dirty', JOIN_DIRTY);
-      await store.fetchSession(this.root, id, { gitDir: here.gitDir, timeoutMs: this.longGitMs });
-      const known = !other && Object.hasOwn(this.local.sessions, id);
-      let me = other ? { id: personId(other), name: other } : this.meIn(id);
-      const refs = await codesync.sessionRefs(this.root, id, { remote: true, people: idsToLookAt(me) });
-      this.versions.set(id, refs.version);
-      if (this.isNewer(id)) throw store.newerConflab();
-      me = this.whoJoins(me, refs.people, same, known);
-      const mine = refs.people.has(me.id);
-      const joining = { id, me, at: null };
-      this.joining = joining;
-      const branch = store.codeBranch(id);
-      const onBranch = here.branch === branch;
-      // Two names of the session's code are one file here: joined to read along, and the folder stays as it is.
-      const clash = refs.remoteCode && await codesync.clashAt(this.root, refs.remoteCode);
-      const [switched, joined] = await Promise.allSettled([
-        onBranch || clash ? null : codesync.switchToCodeBranch(this.root, id, { localCode: refs.localCode, remoteCode: refs.remoteCode, head: here.head }),
-        store.joinFetched(this.root, id, (s) => {
-          if (!mine && s.people.some((p) => p.id === me.id)) return { ok: false, reason: 'id-taken' };
-          const now = this.now();
-          if (!mine) joining.at = now.toISOString();
-          return rules.join(s, me, now);
-        }, { author: me, head: refs.remoteData }),
-      ]);
-      if (switched.status === 'fulfilled' && !clash) this.branch = branch;
-      // Not in it: the folder goes back to where it was.
-      const notIn = async () => {
-        this.joining = null;
-        if (switched.status !== 'fulfilled' || onBranch || clash) return;
-        const back = await codesync.undoSwitch(this.root, id, { before: here.branch, head: here.head, created: !refs.localCode }).catch(() => false);
-        if (back) this.branch = here.branch;
-      };
-      if (joined.status === 'rejected') {
-        // With no answer (offline, too slow) the push may have arrived, and the next look opens the session.
-        const { code, timedOut } = joined.reason ?? {};
-        if (!timedOut && !['offline', 'timeout'].includes(code)) await notIn();
-        throw joined.reason;
-      }
-      const r = joined.value;
-      if (r.pushed) this.wrote();
-      if (!r.ok) {
-        await notIn();
-        if (r.reason === 'id-taken') throw nameTaken(me.name);
-        throw refused(r.reason);
-      }
-      // Known from here on, also when the folder is still to be switched: a second join does not ask again.
-      ensureSessionRecord(this.local, id).me = me;
-      if (switched.status === 'rejected') {
-        await this.persist();
-        throw new ConflabError('not-switched',
-          `You joined this session, but this folder could not be switched to ${branch}: ${this.shown(switched.reason)} Fix that, then join the session again.`);
-      }
-      await this.dropWatch();
-      this.activate(id, r.snapshot, me);
-      // The folder is on the code branch at `head`, and was clean: only what that does not answer
-      // is asked of git (D7 of the start), unless a turn of mine here ended before its work was
-      // shared (activate): then the folder is checked as always.
-      const head = onBranch || clash ? here.head : refs.localCode ?? refs.remoteCode;
-      const codeCommit = this.snapshot.state.codeCommit;
-      if (this.controlTaken) await this.stepNow();
-      else if (head === codeCommit && !clash) this.settleStep({ inStep: true, head, reason: null, files: [] });
-      else this.settleStep(await codesync.stepStatus(this.root, id, codeCommit, { head, branch: clash ? here.branch : branch }));
+  // `mine`: as for startSession.
+  joinSession(id, { same = false, name = null, mine = null } = {}) {
+    return this.act(() => this.withOwnFiles(mine, (own) => this.join(id, { same, name }, own)));
+  }
+
+  async join(id, { same, name }, own) {
+    if (!this.me) throw new ConflabError('no-session', 'Conflab has not started yet.');
+    if (!isValidId(id)) throw new ConflabError('bad-input', 'Not a valid session id.');
+    const other = typeof name === 'string' ? cleanText(name, NAME_MAX) : '';
+    this.requireIdle();
+    await this.requireIdentity();
+    if (this.isNewer(id)) throw store.newerConflab();
+    const [changed, here] = await this.readFolder(
+      codesync.changedEntries(this.root), codesync.herePoint(this.root), this.freshVisibility(),
+    );
+    this.requirePublicAccepted();
+    const changes = await codesync.lookAgain(this.root, here.head, changed);
+    const mine = await this.askOwnFiles(own, here.head, here.branch, changes, 'joining');
+    await store.fetchSession(this.root, id, { gitDir: here.gitDir, timeoutMs: this.longGitMs });
+    const known = !other && Object.hasOwn(this.local.sessions, id);
+    let me = other ? { id: personId(other), name: other } : this.meIn(id);
+    const refs = await codesync.sessionRefs(this.root, id, { remote: true, people: idsToLookAt(me) });
+    this.versions.set(id, refs.version);
+    if (this.isNewer(id)) throw store.newerConflab();
+    me = this.whoJoins(me, refs.people, same, known);
+    const there = refs.people.has(me.id);
+    // Two names of the session's code are one file here: joined to read along, and the folder stays as it is.
+    const clash = refs.remoteCode && await codesync.clashAt(this.root, refs.remoteCode);
+    if (mine && !clash) await this.clearFolder(own, id, changes);
+    const joining = { id, me, at: null };
+    this.joining = joining;
+    const branch = store.codeBranch(id);
+    const onBranch = here.branch === branch;
+    const [switched, joined] = await Promise.allSettled([
+      onBranch || clash ? null : codesync.switchToCodeBranch(this.root, id, { localCode: refs.localCode, remoteCode: refs.remoteCode, head: here.head }),
+      store.joinFetched(this.root, id, (s) => {
+        if (!there && s.people.some((p) => p.id === me.id)) return { ok: false, reason: 'id-taken' };
+        const now = this.now();
+        if (!there) joining.at = now.toISOString();
+        return rules.join(s, me, now);
+      }, { author: me, head: refs.remoteData }),
+    ]);
+    if (switched.status === 'fulfilled' && !clash) this.branch = branch;
+    // Not in it: the folder goes back to where it was.
+    const notIn = async () => {
+      this.joining = null;
+      if (switched.status !== 'fulfilled' || onBranch || clash) return;
+      const back = await codesync.undoSwitch(this.root, id, { before: here.branch, head: here.head, created: !refs.localCode }).catch(() => false);
+      if (back) this.branch = here.branch;
+    };
+    if (joined.status === 'rejected') {
+      // With no answer (offline, too slow) the push may have arrived, and the next look opens the session.
+      const { code, timedOut } = joined.reason ?? {};
+      if (!timedOut && !['offline', 'timeout'].includes(code)) await notIn();
+      throw joined.reason;
+    }
+    const r = joined.value;
+    if (r.pushed) this.wrote();
+    if (!r.ok) {
+      await notIn();
+      if (r.reason === 'id-taken') throw nameTaken(me.name);
+      throw refused(r.reason);
+    }
+    // Known from here on, also when the folder is still to be switched: a second join does not ask again.
+    ensureSessionRecord(this.local, id).me = me;
+    if (switched.status === 'rejected') {
       await this.persist();
-      this.emitIfChanged();
-      return this.view();
-    });
+      throw new ConflabError('not-switched',
+        `You joined this session, but this folder could not be switched to ${branch}: ${this.shown(switched.reason)} Fix that, then join the session again.`);
+    }
+    await this.dropWatch();
+    this.activate(id, r.snapshot, me);
+    own.open = true;
+    if (own.cleared?.away) this.asideHere = await codesync.latestAside(this.root, id);
+    // The folder is on the code branch at `head`, and was clean: only what that does not answer
+    // is asked of git (D7 of the start), unless a turn of mine here ended before its work was
+    // shared (activate): then the folder is checked as always.
+    const head = onBranch || clash ? here.head : refs.localCode ?? refs.remoteCode;
+    const codeCommit = this.snapshot.state.codeCommit;
+    if (this.controlTaken) await this.stepNow();
+    else if (head === codeCommit && !clash) this.settleStep({ inStep: true, head, reason: null, files: [] });
+    else this.settleStep(await codesync.stepStatus(this.root, id, codeCommit, { head, branch: clash ? here.branch : branch }));
+    await this.persist();
+    this.emitIfChanged();
+    return this.view();
   }
 
   // Who I am in a session I join. there: its people at the ids I could have (idsToLookAt), id -> name. known: this

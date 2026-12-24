@@ -1,7 +1,7 @@
 {
   "name": "conflab-desktop",
   "productName": "Conflab",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "The Conflab desktop app: the Conflab page in its own window.",
   "private": true,
   "license": "MIT",

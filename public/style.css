@@ -609,7 +609,7 @@ pre.visually-hidden { white-space: pre; }   /* a text to copy (copyResult) keeps
 .aside-note .btn { flex: none; margin-left: auto; }
 .aside-note .btn + .icon-btn { margin-left: 0; }
 .err-details summary { width: fit-content; cursor: pointer; }
-.err-details code { display: block; margin-top: 4px; background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
+.err-details code { display: block; white-space: pre-wrap; margin-top: 4px; background: var(--surface); color: var(--ink); overflow-wrap: anywhere; }
 .slim.error { background: var(--danger-tint); color: var(--danger); }
 .slim.signin-note, .slim.offers { flex-wrap: wrap; align-items: baseline; }
 .slim.signin-note > .icon, .slim.offers > .icon { align-self: baseline; margin: 0 0 -5px; }
@@ -1383,6 +1383,7 @@ dialog.diff::backdrop { background: var(--behind); }
 .start-extra { padding: 12px; border-radius: var(--r-md); background: var(--warn-tint); box-shadow: inset 3px 0 var(--warn); color: var(--ink); overflow-wrap: anywhere; }
 .start-extra p { margin: 0; color: var(--ink); }
 .start-extra ul + p { margin-top: 10px; }
+.start-extra p + p { margin-top: 8px; }
 .start-extra ul { max-height: 132px; overflow-y: auto; }
 .same-me p { margin: 0 0 8px; }
 .collision, .start-error { color: var(--danger); }
