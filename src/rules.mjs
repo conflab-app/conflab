@@ -4,7 +4,7 @@
 import { toolMark, toolOf } from './ai.mjs';
 import { LIMITS, cleanChange, fold, listOf } from './decisions.mjs';
 import { isValidId, isValidOrigin, cleanText } from './ids.mjs';
-import { SUGGEST, cleanRecord, cleanSuggestion, nextNumber } from './suggestions.mjs';
+import { SUGGEST, cleanRecord, cleanSuggestion, nextNumber, withSpot } from './suggestions.mjs';
 
 const NOTE_MAX = 500;
 const TURN_KINDS = new Set(['prompt', 'reply', 'stopped', 'takeover', 'pass']);
@@ -177,7 +177,8 @@ export function decline(s, me, person) {
 // As the Decisions list: whoever has control and while an AI works.
 const suggestionsOf = (s, person) => cleanRecord(s.suggestions?.find((f) => f.person === person));
 
-export function suggest(s, me, text, now) {
+// spot: where in a preview it was written (cleanSpot).
+export function suggest(s, me, text, now, spot = null) {
   if (!isJoined(s, me)) return refuse('unknown-person');
   checkId(me);
   if (s.state.holder === me) return refuse('can-prompt');
@@ -188,7 +189,7 @@ export function suggest(s, me, text, now) {
   if (waiting.some((w) => w.text === clean)) return change();
   if (waiting.length >= SUGGEST.waiting) return refuse('many-suggestions');
   const n = nextNumber({ last, waiting });
-  return change({ [`suggestions/${me}.json`]: { last: n, waiting: [...waiting, { n, text: clean, at: now.toISOString() }] } });
+  return change({ [`suggestions/${me}.json`]: { last: n, waiting: [...waiting, { n, text: clean, at: now.toISOString(), ...withSpot(spot) }] } });
 }
 
 // how: the person in control 'added' it to their prompt or 'dismissed' it, or whoever wrote it has

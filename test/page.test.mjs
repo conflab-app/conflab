@@ -666,7 +666,7 @@ describe('look', () => {
     const html = read('index.html');
     assert.ok(!/https?:\/\//.test(html), 'no internet URL');
     const refs = [...html.matchAll(/(?:src|href|srcset)="([^"#][^"]*)"/g)].map((m) => m[1]).sort();
-    assert.deepEqual(refs, ['/app.js', '/favicon.ico', '/favicon.svg', '/logo-dark.svg', '/logo-light.svg', '/render.js', '/style.css', '/text.js']);
+    assert.deepEqual(refs, ['/app.js', '/favicon.ico', '/favicon.svg', '/logo-dark.svg', '/logo-light.svg', '/preview.js', '/render.js', '/style.css', '/text.js']);
     assert.match(html, /<img [^>]*alt="Conflab"/, 'the logo has the accessible name Conflab');
     assert.match(html, /<source [^>]*media="\(prefers-color-scheme: dark\)"/);
   });

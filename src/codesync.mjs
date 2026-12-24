@@ -1102,6 +1102,16 @@ const writeExclude = (file, text) => writeWhole(file, text, 'latin1').catch(cann
 // The line in it for a file, or for a whole folder as "dir/", as `text` has it.
 const keepLine = (p) => Buffer.from(`/${p.replace(/[\\*?[]/g, '\\$&').replace(/ (?=\/?$)/, '\\ ')}`).toString('latin1');
 
+// Installed packages are nobody's work: in a project that does not say so itself, this clone's own list does, before
+// they are there. Otherwise the next answer would share thousands of files.
+export async function passOverPackages(root, dir) {
+  const { code } = await git(root, ['check-ignore', '-q', '--', path.posix.join(dir, 'node_modules/x')], { allowFail: true });
+  if (code !== 1) return;
+  const { file, text } = await excludeFile(root);
+  await fsp.mkdir(path.dirname(file), { recursive: true }).catch(cannotKeep);
+  await writeExclude(file, `${text ?? ''}${text && !text.endsWith('\n') ? '\n' : ''}node_modules/\n`);
+}
+
 // Which of the files the AI wrote are kept on this computer: -> [{ file, by (the file or folder that is kept) }].
 // `changed`: what Git sees, so none of those is. Nothing is asked of Git when it sees all of them, as in most turns.
 async function keptAmong(root, wrote, changed) {

@@ -3,7 +3,7 @@
 // empty Git overrides and the folder of the ChatGPT sign-in. Talks to the app over process.parentPort:
 //   to the app:   { type: 'ready', url, root, projectName } | { type: 'failed', code, message, root? }
 //                 | { type: 'crashed', message } | { type: 'update-dismissed', version }
-//                 | { type: 'alert', title, body }
+//                 | { type: 'alert', title, body } | { type: 'look', look }
 //   from the app: { type: 'stop' } | { type: 'update', update: { version, url } | null }
 //                 | { type: 'invite', id }
 // and the ChatGPT sign-in's questions and answers, both ways (lib/chatgpt.mjs).
@@ -58,6 +58,7 @@ try {
   // Port 0: any free port, so two projects (or a conflab in a terminal) never collide.
   conflab = await launch({ cwd: folder, port: 0, chatgpt: { ...signIn.chatgpt, home: chatgptHome } });
   conflab.engine.on('update-dismissed', (version) => post({ type: 'update-dismissed', version }));
+  conflab.engine.on('look', (look) => post({ type: 'look', look }));
   conflab.engine.on('alert', ({ title, body }) => post({ type: 'alert', title, body }));
   post({ type: 'ready', url: conflab.url, root: conflab.root, projectName: conflab.projectName });
 } catch (err) {

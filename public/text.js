@@ -328,6 +328,12 @@ export function parseText(text, { live = false } = {}) {
   return blocksOf(lines, live, 0);
 }
 
+// What to copy of a block of code: commands without the "$ " some write before each, which no terminal takes.
+export function commandText(text) {
+  const lines = str(text).split('\n');
+  return lines.every((l) => !l.trim() || /^\s*\$ /.test(l)) ? lines.map((l) => l.replace(/^\s*\$ /, '')).join('\n') : str(text);
+}
+
 // ---- the words alone ------------------------------------------------------------------------
 const words = (spans) => spans.map((s) => (typeof s === 'string' ? s : s.text ?? words(s.spans))).join('');
 const wordsOf = (b) => b.text ?? (b.spans ? words(b.spans) : (b.blocks ?? b.items ?? [b.head, ...(b.rows ?? [])].filter(Boolean))

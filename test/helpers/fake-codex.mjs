@@ -106,11 +106,16 @@ const questions = new Map();
 const tell = (method, params) => print({ method, params });
 const item = (when, it) => tell(`item/${when}`, { item: it, threadId, turnId });
 
+// What the profile it was started with lets a command do. The recordings are older than that.
+const limits = () => {
+  const { filesystem = {}, network } = config.permissions?.[config.default_permissions] ?? {};
+  return { writableRoots: Object.keys(filesystem).filter((p) => filesystem[p] === 'write'), networkAccess: network?.enabled === true };
+};
 const threadAnswer = (params, id) => lay({
   thread: { id, name: null, preview: '', turns: [] },
   model: params.model ?? 'gpt-6.3-astra', modelProvider: config.model_provider,
   cwd: params.cwd, runtimeWorkspaceRoots: [params.cwd], instructionSources: [], approvalPolicy: params.approvalPolicy,
-  sandbox: { type: 'workspaceWrite', writableRoots: [], networkAccess: false, excludeTmpdirEnvVar: true, excludeSlashTmp: true },
+  sandbox: { type: 'workspaceWrite', ...limits(), excludeTmpdirEnvVar: true, excludeSlashTmp: true },
   activePermissionProfile: { id: params.permissions, extends: ':workspace' },
 }, outside ? {
   isolatedDynamicTools: true, runtimeWorkspaceRoots: [], thread: { ephemeral: true }, sandbox: { type: 'readOnly' }, activePermissionProfile: { extends: ':read-only' },
@@ -193,10 +198,14 @@ async function turn(input) {
     item('completed', { ...it, status: exitCode ? 'failed' : 'completed', aggregatedOutput: output, exitCode });
   };
   const say = (t, phase) => item('completed', { type: 'agentMessage', id: `msg-${++n}`, text: t, phase });
-  for (const m of text.matchAll(/\[\[(write|cmdwrite|cmdrm|cmdmv|runfail|run|sh|say|compact|sleep|approve|ask|status|limit|unreachable|fail|envdump|leak) ?([\s\S]*?)\]\]/g)) {
+  for (const m of text.matchAll(/\[\[(web|open|write|cmdwrite|cmdrm|cmdmv|runfail|run|sh|say|compact|sleep|approve|ask|status|limit|unreachable|fail|envdump|leak) ?([\s\S]*?)\]\]/g)) {
     if (turnId === null) return;
     const [, what, rest] = m;
-    if (what === 'sh') {
+    if (what === 'web' || what === 'open') {
+      const it = { type: 'webSearch', id: `web-${++n}`, query: '', action: null };
+      item('started', it);
+      item('completed', { ...it, ...(what === 'web' ? { query: rest, action: { type: 'search', query: rest, queries: null } } : { action: rest ? { type: 'openPage', url: rest } : { type: 'other' } }) });
+    } else if (what === 'sh') {
       execFileSync('/bin/sh', ['-c', rest], { stdio: 'ignore' });
     } else if (what === 'write') {
       const [, name, body] = rest.match(/^(\S+) ?([\s\S]*)$/);
@@ -315,7 +324,7 @@ async function handle(m) {
       if (msg.method === undefined) msg.id = m.id;
       if (msg.result?.thread) {
         threadId = msg.result.thread.id;
-        lay(msg.result, { modelProvider: config.model_provider, ...json('FAKE_CODEX_THREAD', {}) });
+        lay(msg.result, lay({ modelProvider: config.model_provider, sandbox: limits() }, json('FAKE_CODEX_THREAD', {})));
       }
       print(msg);
     }

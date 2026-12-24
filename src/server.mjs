@@ -9,6 +9,9 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ConflabError } from './errors.mjs';
+import { startPreviews } from './previews.mjs';
+import { startProjectRun } from './project-run.mjs';
+import { passOverPackages } from './codesync.mjs';
 
 const HOST = '127.0.0.1';
 const PORT_TRIES = 20;
@@ -23,17 +26,22 @@ const KEEP_ALIVE_MS = 20000;
 const SSE_BACKLOG_MAX = 4 * 1024 * 1024;
 const DEFAULT_PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 
+// previews: the only other address the page may show something from (previews.mjs).
+// site: the running project's, for a frame only (project-run.mjs).
+const policy = (previews = '', site = '') => "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+  + `img-src 'self' data:${previews}; font-src 'self';${previews && ` frame-src${previews}${site};`} base-uri 'none'; form-action 'none'`;
 const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'",
+  'Content-Security-Policy': policy(),
   'X-Frame-Options': 'DENY',
 };
 
 // The only files ever served, by exact request path. Nothing from the URL reaches the file system.
 const STATIC = new Map([
   ['/', { file: 'index.html', type: 'text/html; charset=utf-8' }],
+  ['/preview.js', { file: 'preview.js', type: 'text/javascript; charset=utf-8' }],
   ['/session.js', { file: 'session.js', type: 'text/javascript; charset=utf-8' }],
   ['/app.js', { file: 'app.js', type: 'text/javascript; charset=utf-8' }],
   ['/render.js', { file: 'render.js', type: 'text/javascript; charset=utf-8' }],
@@ -110,7 +118,11 @@ const ACTIONS = new Map([
   ['/api/public/told', (e) => e.publicTold()],
   ['/api/trust/told', (e) => e.trustTold()],
   ['/api/invite/done', (e, b) => e.inviteDone(b.n)],
+  ['/api/look', (e, b) => { e.chooseLook(b.look); }],
   ['/api/update/dismiss', (e, b) => e.dismissUpdate(str(b.version))],
+  // The project itself, running (project-run.mjs): only on this person's click, and only what the page showed.
+  ['/api/site/start', (e, b, site) => site.start(b)],
+  ['/api/site/stop', (e, b, site) => site.stop()],
   ['/api/overview/check', (e) => e.requestOverview()],
   ['/api/image', scoped(async (e, b) => ({ image: await e.saveImage(str(b.type), str(b.data)) }))],
 ]);
@@ -201,6 +213,11 @@ function listen(server, port) {
 export async function startServer({ engine, port = 4747, token = crypto.randomBytes(24).toString('hex'), publicDir = DEFAULT_PUBLIC }) {
   if (typeof token !== 'string' || token.length < 16) throw new TypeError('startServer needs a token of at least 16 characters');
   let actualPort = null;
+  const parents = () => [HOST, 'localhost'].map((h) => `http://${h}:${actualPort}`);
+  const shows = typeof engine.previewOf === 'function';
+  const previews = shows ? await startPreviews({ root: engine.root, parents }) : null;
+  const site = shows ? await startProjectRun({ root: engine.root, env: engine.env, parents, clean: (text) => technical(text) ?? '',
+    passOver: (dir) => engine.enqueue(() => passOverPackages(engine.root, dir)) }) : null;
   const clients = new Set();
 
   const write = (res, chunk) => {
@@ -258,7 +275,7 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
       } catch {
         throw new HttpError(404, 'not-found', 'Not found.');
       }
-      send(res, 200, body, { 'Content-Type': file.type });
+      send(res, 200, body, { 'Content-Type': file.type, ...(previews && pathname === '/' ? { 'Content-Security-Policy': policy(` ${previews.origin}`, ` ${site.origin}`) } : {}) });
       return;
     }
 
@@ -269,8 +286,10 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
     const isWhy = pathname === '/api/why';
     const isOverview = pathname === '/api/overview';
     const isFiles = pathname === '/api/files';
-    const action = ACTIONS.get(pathname);
-    if (!isEvents && !isHistory && !isDiff && !isReviewDiff && !isWhy && !isOverview && !isFiles && !action && pathname !== '/api/state') throw new HttpError(404, 'not-found', 'Not found.');
+    const isPreview = pathname === '/api/preview' && previews !== null;
+    const isSite = pathname === '/api/site' && site !== null;
+    const action = site || !pathname.startsWith('/api/site/') ? ACTIONS.get(pathname) : undefined;
+    if (!isEvents && !isHistory && !isDiff && !isReviewDiff && !isWhy && !isOverview && !isFiles && !isPreview && !isSite && !action && pathname !== '/api/state') throw new HttpError(404, 'not-found', 'Not found.');
 
     const given = req.headers['x-conflab-token'] ?? (isEvents ? query.get('t') : undefined);
     if (!tokenMatches(given, token)) {
@@ -321,6 +340,21 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
       return;
     }
 
+    // What an answer made that can be looked at, and where: see previews.mjs.
+    if (isPreview) {
+      if (req.method !== 'GET') throw new HttpError(405, 'bad-method', 'Not allowed.', { Allow: 'GET' });
+      const { sha, files } = await engine.previewOf(query.get('commit') ?? undefined);
+      sendJson(res, 200, { ok: true, preview: sha ? await previews.open(sha, files, { internet: query.get('internet') === '1' }) : null });
+      return;
+    }
+
+    // What of the project can be started, and how that goes.
+    if (isSite) {
+      if (req.method !== 'GET') throw new HttpError(405, 'bad-method', 'Not allowed.', { Allow: 'GET' });
+      sendJson(res, 200, { ok: true, site: await site.status() });
+      return;
+    }
+
     // Which files of the answers are in the folder: those have a "Show in folder".
     if (isFiles) {
       if (req.method !== 'GET') throw new HttpError(405, 'bad-method', 'Not allowed.', { Allow: 'GET' });
@@ -343,7 +377,7 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
 
     if (req.method !== 'POST') throw new HttpError(405, 'bad-method', 'Not allowed.', { Allow: 'POST' });
     const body = await readBody(req, pathname === '/api/image' ? IMAGE_BODY_MAX : BODY_MAX);
-    const out = await action(engine, body);
+    const out = await action(engine, body, site);
     if (out && typeof out.image === 'string') { sendJson(res, 200, { ok: true, image: out.image }); return; }
     if (out && Array.isArray(out.entries)) { sendJson(res, 200, { ok: true, entries: out.entries }); return; }
     const { firstPrompt, ...view } = out ?? engine.view();
@@ -381,6 +415,8 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
     } catch (err) {
       if (!skippable(err) || port === 0 || attempt >= PORT_TRIES || port >= 65535) {
         cleanup();
+        await previews?.close();
+        await site?.close();
         if (skippable(err)) {
           const which = first === port ? `Port ${port} is` : `Ports ${first} to ${port} are all`;
           throw new ConflabError('port-busy', `${which} in use or not allowed on this computer. Start Conflab with --port <another number, 1024 or above>.`);
@@ -400,7 +436,7 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
       if (closing) return closing;
       cleanup();
       closing = new Promise((resolve) => {
-        server.close(() => resolve());
+        server.close(() => resolve(Promise.all([previews?.close(), site?.close()])));
         for (const res of clients) res.end();
         clients.clear();
         server.closeAllConnections?.();

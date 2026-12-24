@@ -35,7 +35,7 @@ import { nameForFile } from './bring-back.mjs';
 import * as codesync from './codesync.mjs';
 import * as rules from './rules.mjs';
 import {
-  MODELS, CLAUDE_PAY, CLAUDE_ON_API, KEY_IN_SETTINGS, hasEnvKey, findClaude, buildArgs, standingInstructions, projectInstructions, runClaude, signInStatus, replyCost, NOT_RUN_HERE,
+  MODELS, CLAUDE_PAY, CLAUDE_ON_API, KEY_IN_SETTINGS, hasEnvKey, findClaude, buildArgs, WEB_TOOLS, standingInstructions, projectInstructions, runClaude, signInStatus, replyCost, NOT_RUN_HERE,
   cleanPaths, maskSecrets, claudeStats, streamJsonInput,
 } from './claude.mjs';
 import { runCodex, codexStats, sandboxNote, ENDED_EARLY } from './codex.mjs';
@@ -2273,7 +2273,7 @@ export class Engine extends EventEmitter {
       claudePath: this.claudePath,
       root: this.root,
       args: buildArgs({
-        allowedTools: this.local.allowedTools, systemPromptFile, resumeId, model, addDirs: images?.dir ? [images.dir] : [],
+        allowedTools: [...this.local.allowedTools, ...WEB_TOOLS], systemPromptFile, resumeId, model, addDirs: images?.dir ? [images.dir] : [],
         streamInput: stdin === null,
       }),
       stdin: stdin ?? undefined,
@@ -3204,8 +3204,8 @@ export class Engine extends EventEmitter {
     });
   }
 
-  suggest({ sessionId, text } = {}) {
-    return this.beside(sessionId, () => (s) => rules.suggest(s, this.me.id, text, this.now()));
+  suggest({ sessionId, text, spot } = {}) {
+    return this.beside(sessionId, () => (s) => rules.suggest(s, this.me.id, text, this.now(), spot));
   }
 
   endSuggestion({ sessionId, person, n, how } = {}) {
@@ -3519,6 +3519,16 @@ export class Engine extends EventEmitter {
       const sha = await this.commitFor(this.replyWith(commit, f).commit);
       if (!sha) return NOT_HERE_YET;
       return this.readPatch(sha, f);
+    });
+  }
+
+  // For the previews of a reply's files (previews.mjs): the whole id of its commit, null when that is not on this
+  // computer yet, and the files it changed.
+  previewOf(commit) {
+    return this.act(async () => {
+      if (!this.me) throw new ConflabError('no-session', 'Conflab has not started yet.');
+      const entry = this.replyWith(commit, null);
+      return { sha: await this.commitFor(entry.commit), files: Array.isArray(entry.files) ? entry.files : [] };
     });
   }
 
@@ -4093,6 +4103,11 @@ export class Engine extends EventEmitter {
     this.emitIfChanged();
   }
 
+  // Light or dark, chosen on the page: the desktop app has it for all its windows. In a browser the page keeps it itself.
+  chooseLook(look) {
+    if (look === 'light' || look === 'dark') this.emit('look', look);
+  }
+
   dismissUpdate(version) {
     if (!this.update || version !== this.update.version) return;
     this.setUpdate(null);
@@ -4183,6 +4198,7 @@ export class Engine extends EventEmitter {
       model: (this.tool === 'chatgpt' ? this.gptModel() : this.local?.model) ?? null,
       claudePay: this.local?.claudePay ?? 'subscription',
       update: this.update ?? null,
+      appKeepsLook: this.listenerCount('look') > 0,
       // known: null while it is looked for.
       invite: this.invite ? { id: this.invite.id, n: this.invite.n, known: this.sessionIds.includes(this.invite.id) || (this.invite.looked ? false : null) } : null,
       // How the last prompt sent here went: see noteHanded. Numbers only; null before one.

@@ -148,6 +148,20 @@ describe('the desktop app', () => {
     const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()));
     assert.deepEqual(title, ['Conflab · Karl']);
 
+    // Light or dark, from the page to the whole app and back to the page; kept for the next start.
+    await page.emulateMedia({ colorScheme: null });   // Playwright pins pages to light
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
+    const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const light = await ground();
+    await page.click('button[aria-label="Switch to dark mode"]');
+    await page.waitForSelector('button[aria-label="Switch to light mode"]');
+    assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors), true);
+    assert.notEqual(await ground(), light);
+    await page.click('button[aria-label="Switch to light mode"]');
+    await page.waitForSelector('button[aria-label="Switch to dark mode"]');
+    assert.equal(await ground(), light);
+    await until(async () => ['light', 'system'].includes(JSON.parse(await fsp.readFile(path.join(userData, 'look.json'), 'utf8').catch(() => '{}')).look), 'the choice is kept');
+
     // The page may not leave its own server, and web links do not open inside the app.
     await page.evaluate(() => { window.location.href = 'https://example.com/'; }).catch(() => {});
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -485,6 +499,34 @@ process.exit(spawnSync('git', [what, ${JSON.stringify(remote)}], { stdio: 'inher
       await dialog.getByRole('button', { name: 'Share changes' }).click();
       await review.waitFor({ state: 'hidden' });
       assert.equal(await box.inputValue(), 'Only for First');
+    } finally {
+      await app.close().catch(() => {});
+      await project.cleanup();
+    }
+  });
+
+  test('the project runs beside the chat, also when it sends its page on, and ends with the window', { timeout: 120000 }, async () => {
+    const project = await makeWorld(['Runs']);
+    const [root] = project.clones;
+    await fsp.writeFile(path.join(root, 'package.json'), JSON.stringify({ scripts: { dev: 'node site.js' } }));
+    await fsp.writeFile(path.join(root, 'site.js'), `const s = require('http').createServer((q, r) => {
+      if (q.url === '/') { r.writeHead(302, { location: '/en' }); r.end(); return; }
+      r.setHeader('content-type', 'text/html'); r.end('<!doctype html><title>x</title><h1>The site at ' + q.url + '</h1>');
+    }).listen(0, 'localhost', () => console.log('http://localhost:' + s.address().port));`);
+    for (const args of [['add', '-A'], ['commit', '-qm', 'site'], ['push', '-q']]) await git(root, args);
+    const seed = new Engine({ root, claudePath: FAKE });
+    try { await seed.init(); await seed.startSession('Site'); } finally { seed.close(); await seed.idle(); }
+    const app = await startApp(['--open', root]);
+    try {
+      const page = await projectWindow(app);
+      await page.getByRole('button', { name: 'Run project' }).click();
+      await page.getByText('npm run dev', { exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.frameLocator('.pr-frame iframe').getByText('The site at /en').waitFor({ timeout: 40000 });
+      const address = await page.getByRole('link', { name: 'Open in browser' }).getAttribute('href');
+      assert.equal(await answers(address), true);
+      await app.close();
+      await until(async () => !(await answers(address)), 'the site has ended with the app');
     } finally {
       await app.close().catch(() => {});
       await project.cleanup();

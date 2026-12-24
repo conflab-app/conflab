@@ -49,6 +49,8 @@ It is made for two or three people.
 
 The others open their own copy and choose your session in the list on the left.
 
+Web pages, mock-ups and pictures that the AI makes open beside the chat. You can circle what you mean and leave a note on it. A website project can also run there, on your own computer ([the manual](docs/manual.md#look-at-what-the-ai-made) says how).
+
 ## What is shared, and with whom
 
 - Your prompts, the AI's answers and steps, the end of what its commands printed, the decisions and the changed files go to the project on GitHub.

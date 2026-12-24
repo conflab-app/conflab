@@ -140,10 +140,14 @@ describe('server', () => {
     assert.equal(r.headers['cache-control'], 'no-store');
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
     assert.equal(r.headers['referrer-policy'], 'no-referrer');
-    assert.equal(r.headers['content-security-policy'], CSP);
+    // The previews and the running project have an address each (previews.mjs, project-run.mjs); nothing else is let in.
+    const [, previews, site] = /frame-src (http:\/\/127\.0\.0\.1:\d+) (http:\/\/127\.0\.0\.1:\d+);/.exec(r.headers['content-security-policy']);
+    assert.equal(r.headers['content-security-policy'], CSP.replace("img-src 'self' data:; font-src 'self';", `img-src 'self' data: ${previews}; font-src 'self'; frame-src ${previews} ${site};`));
+    assert.equal(new Set([previews, site, `http://127.0.0.1:${sa.port}`]).size, 3);
     const js = await request(sa.port, { path: '/app.js' });
     assert.equal(js.status, 200);
     assert.match(js.headers['content-type'], /^text\/javascript/);
+    assert.equal(js.headers['content-security-policy'], CSP);
     const css = await request(sa.port, { path: '/style.css' });
     assert.equal(css.status, 200);
     assert.match(css.headers['content-type'], /^text\/css/);
@@ -350,6 +354,17 @@ describe('server', () => {
       assert.equal(r.status, 200, route);
       assert.deepEqual(r.json.view.project.visibility, { state: 'private', accepted: false, turnedPublic: false }, route);
     }
+  });
+
+  test('POST /api/look tells the app light or dark, and nothing else; the page knows whether there is an app', async () => {
+    const seen = [];
+    const listen = (look) => seen.push(look);
+    assert.equal((await post(sa, '/api/look', { look: 'dark' })).json.view.appKeepsLook, false);
+    A.on('look', listen);
+    try {
+      for (const look of ['dark', 'light', 'red', 1, undefined]) assert.equal((await post(sa, '/api/look', { look })).json.view.appKeepsLook, true);
+    } finally { A.off('look', listen); }
+    assert.deepEqual(seen, ['dark', 'light']);
   });
 
   test('POST /api/update/dismiss closes the update line for the version shown, and says so once', async () => {

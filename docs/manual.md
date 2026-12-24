@@ -134,7 +134,7 @@ In the Conflab app, choose **ChatGPT** under **Your AI** (at the bottom of the s
 The choice is yours alone, for this project on this computer, and you can change it between prompts. One person can use Claude and another ChatGPT in the same session: each reply says whose AI wrote it. The rest of this manual speaks of Claude. ChatGPT works the same way, except for this:
 
 - **It works in a sandbox**, a closed area that your computer guards. In it, ChatGPT runs commands without asking. It can change files in this project only. It can read other files on your computer, but not the places where sign-ins, keys and other apps' data are usually kept. Conflab closes those by a list, which cannot name every such place.
-- **No network.** Its commands cannot download, install packages or open a web page, and a test that starts a local server fails. Run such a command yourself.
+- **Its commands can use the internet**, on a Mac: they can download, install a project's packages and start a local server. They cannot install a program for the whole computer. On Windows they have no network, so run such a command yourself there. Searching the web works on both (see "The internet" in section 7).
 - **No projects with Git LFS** (a way to keep large files), and none whose Git settings start a file of the project. The page says so before anything is sent.
 - **No project hooks** (scripts that Git starts by itself) when Conflab saves and shares its work.
 - **Being tried out on Windows** (next part).
@@ -330,6 +330,39 @@ Under the reply are the files that changed and the commit number. Click a file n
 
 If Claude was not allowed to run something, a grey line under the reply says so, for example "2 commands were not allowed". Click it to see them (see section 7).
 
+### Look at what the AI made
+
+When an answer makes or changes a web page (`.html`) or a picture (`.svg`, `.png`, `.jpg`, `.webp`, `.gif`, `.avif`), a card for it appears under the answer. Ask for a mock-up, a design or a diagram, and the AI makes such a file, usually in the folder `mockups`.
+
+1. Click the card. The page or picture opens beside the chat, for you only. In a narrow window it takes the whole window.
+2. The arrows go through its versions, one for each answer that changed it. While you look at the newest, the next one takes its place by itself.
+3. **Phone width** shows a page as wide as on a phone.
+
+To say something about one spot, click **Mark something** (the pencil). Then click the spot, or draw a circle round what you mean, and write your note. Without control, **Share note** makes it a suggestion ([Suggest something](#suggest-something)): everyone sees it, with your circle or a pin on the spot. With control, **Add to my message** puts it in your prompt box. Either way the note says in words which part you mean, so the AI understands it.
+
+A preview is closed off, as a page that an AI wrote should be:
+
+- It shows files as they were shared with that answer. It cannot reach your other files, Conflab itself or your sign-ins.
+- It has no internet. If the page wants something from there, such as a font, a line above it says from where. **Allow it for this preview** lets it in, and then the page can also send out what is in this project.
+- A link that leads out of the project is not followed.
+
+A page that must be built first, as in many app projects, does not show here: it needs the project to run.
+
+### Run the project beside the chat
+
+**Run project** is at the top when the project has a `package.json` with a `dev`, `start` or `serve` script. It opens a panel with the exact commands. Nothing runs until you click **Start**, or **Install and start** when the project's packages are missing.
+
+**This runs the project's code on your computer.** It can do whatever you can: read your files, use the internet. Everyone in the session can change that code, and so can the AI. Start it only if you trust them. A preview of a single page, described above, is closed off; this is not.
+
+- It runs for you only. The others start it on their own computers, if they want to.
+- Most projects show a change by themselves when an answer changed a file. If not, click **Reload**, or **Stop** and start again.
+- **Mark something** works here too. The note names the page, such as `/about`.
+- **Open in browser** shows the site in your own browser. Some things work only there: some sign-ins, pop-up windows, downloads, and a site with a separate API that answers one address only.
+- **Stop** ends it, and so does closing the project in Conflab.
+- If it does not start, the panel shows what the project said. With control, **Add this to my message** puts that in your prompt box.
+- The installed packages (`node_modules`) are never shared.
+
+
 ### Review local changes
 
 Files that are not shared yet are listed at the top of the page: your own changes, and files Claude did not say it made. Your next prompt and passing control wait until you choose, for each file or for all:
@@ -447,8 +480,9 @@ Conflab shows this only where its own record names the change. For a change made
 ### Other things on the page
 
 - **Expand** spreads the chat into one column per person. **Collapse** folds it back.
+- A block of code or a command in an answer has a copy button at its top right.
 - Click a person's name at the top to see only what they contributed. Click **Show everyone** to go back.
-- The page follows your computer's light or dark setting.
+- The page follows your computer's light or dark setting. To choose yourself, click the moon or the sun next to your name (at the bottom of the sidebar, or under **Account** in a narrow window). In the Conflab app the choice counts for all its windows and is kept. Once you choose what your computer has anyway, Conflab follows the computer again.
 
 ## 6. What is shared, and what never is
 
@@ -506,16 +540,26 @@ Conflab does not remove what was already shared, whether the project turns publi
 
 ## 7. What Claude may do
 
-This section is about Claude. ChatGPT works in a sandbox instead (section 2).
+This section is about Claude, apart from "The internet", which is about both. ChatGPT works in a sandbox instead (section 2).
 
 Claude runs on your computer, on your account. Without asking, it may:
 
-- change files in the project, and
+- change files in the project,
+- search the web and open web pages, and
 - run these commands (and anything after them): `git status`, `git diff`, `git log`, `git show`, `npm install`, `npm ci`, `npm test`, `npm run`, `node --test`, `pytest`, `python -m pytest`.
 
 Anything else Claude asks to run is refused. Claude carries on, and a line under its reply says how many commands were not allowed. Click it to see them.
 
 This is not a wall around the project's own code. `npm install`, `npm test`, `npm run` and the test commands run what the project's files say, and that code can do on your computer whatever you can. Everyone in the session can change those files. So only work with people you trust, and look at what they changed when in doubt.
+
+### The internet
+
+Claude and ChatGPT can both search the web and open web pages, as they do in their own apps. You do not have to turn it on. The steps under a reply say what was searched for and which pages were opened, and everyone in the session sees that. When ChatGPT opens a page from its search results, the step does not say which one.
+
+- **What leaves your computer:** the search words and the addresses, as well as your prompt. Both AIs are told to put nothing private in them.
+- **A command can send files out.** On a Mac, ChatGPT's commands can read most files on your computer (section 2 says which are closed) and can use the internet. So a command could send out what it can read. The same goes for a command you allow Claude, and for `npm install`, which runs what the packages bring along.
+- **A web page can hold text that tries to give the AI orders.** Both are told to treat a page as information only, but no AI is safe from this. Look at the steps and the changed files after a turn that read pages you do not know.
+- **Bring in an outside chat** (section 5) stays without the internet.
 
 ### Changing your own list
 
@@ -538,7 +582,7 @@ Your list is yours alone. It is not shared.
    ```
 5. Save and start Conflab again.
 
-The list in the file replaces the default list. If you remove the line `allowedTools`, Conflab goes back to the default.
+The list in the file replaces the default list. If you remove the line `allowedTools`, Conflab goes back to the default. Searching the web and opening pages is not in the list and always works.
 
 **Warning.** Commands like `npm test`, `npm run`, `node --test` and `pytest` run the project's own scripts, and anyone on the project can change those scripts. Allowing them means you trust your collaborators to run code on your computer. Only work with people you trust.
 
@@ -758,7 +802,7 @@ You only need this if you do not want the ready-made installer.
    npm install
    npm run dist:win
    ```
-3. Run the installer `desktop\dist\Conflab Setup 0.6.1.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
+3. Run the installer `desktop\dist\Conflab Setup 0.7.0.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
 
 If the build stops with "Cannot create symbolic link", turn on **Developer Mode** in the Windows settings (or run PowerShell as administrator) and build again.
 
