@@ -47,6 +47,7 @@
   --friend: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 205 94%22 stroke=%22%23181813%22 stroke-width=%222.6%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cg transform=%22rotate(-7 101 60)%22%3E%3Cpath fill=%22%23ee9020%22 d=%22M43 92V31Q43 25 50 22L70 14H130L145 104Z%22/%3E%3Cpath fill=%22%23ffbf32%22 d=%22M64 90V23Q64 13 74 13L137 15Q146 15 146 24L148 105H62Z%22/%3E%3Cpath d=%22M51 32V51M57 30V49%22/%3E%3Crect x=%2273%22 y=%2225%22 width=%2265%22 height=%2252%22 rx=%2210%22 fill=%22%23181813%22/%3E%3Crect x=%2276%22 y=%2229%22 width=%2262%22 height=%2248%22 rx=%229%22 fill=%22%23fffdf4%22 stroke-width=%221.8%22/%3E%3Cg fill=%22%23181813%22 stroke=%22none%22%3E%3Cellipse cx=%22103%22 cy=%2249%22 rx=%223.7%22 ry=%228%22/%3E%3Cellipse cx=%22120%22 cy=%2249%22 rx=%223.7%22 ry=%228%22/%3E%3C/g%3E%3Cpath d=%22M97 61Q107 73 119 61M95 62L98 59M88 55L86 58M92 56L90 59%22 stroke-width=%222%22/%3E%3Cpath d=%22M113 86h17%22 stroke-width=%223%22/%3E%3C/g%3E%3Cpath d=%22M46 93q-12-14-8-20q3-6 12-8M148 69q16 2 11 21%22 stroke-width=%226%22/%3E%3Cg id=%22hand%22 fill=%22%23fffdf4%22%3E%3Cpath d=%22M35 94C28 92 28 76 38 75Q42 69 51 72Q62 70 65 81C73 84 71 92 67 94Z%22/%3E%3Cpath d=%22M38 75q-2 4-1 9m14-12q-5 3-4 11m9-5q2 0 2 8%22 stroke-width=%221.6%22/%3E%3C/g%3E%3Cuse href=%22%23hand%22 transform=%22translate(197 1) scale(-1 1)%22/%3E%3Cpath d=%22M174 18C175 29 177 31 185 33Q175 35 174 48C172 37 171 36 163 33C171 31 172 29 174 18Z%22 fill=%22%23627afd%22/%3E%3Cpath d=%22M14 40l11 1m-9-15 11 6m1-18 8 10m110-8 7-9%22 stroke=%22%233453f5%22 stroke-width=%223%22/%3E%0A%3C/svg%3E");
   /* Dark ochre for fine strokes on paper, bright gold for faces and the turn badge. */
   --marigold: #ffbf32;
+  --sheet: #ffffff; /* under a page or picture of the project, which was made for white */
   --blue-note: #3453f5; --gold-note: #ffd368; --green-note: #087368;
   --blue-type: #ffffff; --gold-type: #281f0f; --green-type: #ffffff;
   --idle: #e8e7e0; --idle-ink: #60605a;
@@ -1165,7 +1166,7 @@ dialog.diff::backdrop { background: var(--behind); }
   font-size: var(--t-14); line-height: 21px; animation: pop-in var(--d-item) var(--ease-out) both;
 }
 .suggestion .top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 32px; }
-.suggestion .who { flex: 1; min-width: 0; color: var(--p-text); font-size: var(--t-13); font-weight: 650; overflow-wrap: anywhere; }
+.suggestion .who { flex: 1 1 110px; min-width: 0; color: var(--p-text); font-size: var(--t-13); font-weight: 650; overflow-wrap: anywhere; }
 .suggestion .actions { display: inline-flex; gap: 4px; margin-left: auto; }
 .suggestion .btn { height: 32px; }
 .suggestion .btn-ghost { color: var(--ink); }
@@ -2002,7 +2003,7 @@ button.chip:hover, .pv-card-actions .btn:hover, .diff-head .btn-outline:hover {
 }
 .pr-card:hover { box-shadow: 2px 2px var(--stamp); transform: translate(-1px, -1px); }
 .pr-look { display: grid; place-items: center; flex: none; width: 72px; height: 52px; overflow: hidden; border-radius: 6px; background: var(--wash); color: var(--pencil); box-shadow: inset 0 0 0 1px var(--line); }
-.pr-look.is-picture { background: #fff; }
+.pr-look.is-picture { background: var(--sheet); }
 .pr-look img { width: 100%; height: 100%; object-fit: cover; }
 .pr-card-words { display: grid; min-width: 0; font-size: var(--t-13); line-height: 18px; }
 .pr-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 690; }
@@ -2036,10 +2037,10 @@ button.chip:hover, .pv-card-actions .btn:hover, .diff-head .btn-outline:hover {
 .pr-web .link-btn { margin-left: 8px; color: inherit; }
 .pr-web[hidden] { display: none; }
 .pr-stage { position: relative; display: flex; flex: 1 1 auto; justify-content: center; min-height: 0; padding: 0 14px 14px; }
-.pr-frame { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 1px solid var(--edge-btn); border-radius: 9px; background: #fff; }
+.pr-frame { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 1px solid var(--edge-btn); border-radius: 9px; background: var(--sheet); }
 .pr-frame.is-phone { flex: 0 1 390px; }
 .pr-frame:empty { display: none; }
-.pr-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }
+.pr-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: var(--sheet); color-scheme: light; }
 .pr-said { max-width: 340px; margin: auto; color: var(--muted); text-align: center; }
 .pr-said[hidden] { display: none; }
 .pr-note { flex: none; display: grid; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid var(--line); background: var(--surface); }

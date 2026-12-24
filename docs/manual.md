@@ -330,6 +330,24 @@ Under the reply are the files that changed and the commit number. Click a file n
 
 If Claude was not allowed to run something, a grey line under the reply says so, for example "2 commands were not allowed". Click it to see them (see section 7).
 
+### Look at what the AI made
+
+When an answer makes or changes a web page (`.html`) or a picture (`.svg`, `.png`, `.jpg`, `.webp`, `.gif`, `.avif`), a card for it appears under the answer. Ask for a mock-up, a design or a diagram, and the AI makes such a file, usually in the folder `mockups`.
+
+1. Click the card. The page or picture opens beside the chat, for you only. In a narrow window it takes the whole window.
+2. The arrows go through its versions, one for each answer that changed it. While you look at the newest, the next one takes its place by itself.
+3. **Phone width** shows a page as wide as on a phone.
+
+To say something about one spot, click **Point at something**, then the spot, and write your note. Without control, **Share note** makes it a suggestion ([Suggest something](#suggest-something)): everyone sees it, with a pin on the spot. With control, **Add to my message** puts it in your prompt box. Either way the note says in words which part you mean, so the AI understands it.
+
+A preview is closed off, as a page that an AI wrote should be:
+
+- It shows files as they were shared with that answer. It cannot reach your other files, Conflab itself or your sign-ins.
+- It has no internet. If the page wants something from there, such as a font, a line above it says from where. **Allow it for this preview** lets it in, and then the page can also send out what is in this project.
+- A link that leads out of the project is not followed.
+
+A page that must be built first, as in many app projects, does not show here: it needs the project to run.
+
 ### Review local changes
 
 Files that are not shared yet are listed at the top of the page: your own changes, and files Claude did not say it made. Your next prompt and passing control wait until you choose, for each file or for all:
@@ -447,6 +465,7 @@ Conflab shows this only where its own record names the change. For a change made
 ### Other things on the page
 
 - **Expand** spreads the chat into one column per person. **Collapse** folds it back.
+- A block of code or a command in an answer has a copy button at its top right.
 - Click a person's name at the top to see only what they contributed. Click **Show everyone** to go back.
 - The page follows your computer's light or dark setting. To choose yourself, click the moon or the sun next to your name (at the bottom of the sidebar, or under **Account** in a narrow window). In the Conflab app the choice counts for all its windows and is kept. Once you choose what your computer has anyway, Conflab follows the computer again.
 

@@ -720,7 +720,7 @@ modelSelect.addEventListener('change', async () => {
   if (!ok) renderModel();
 });
 
-// ---- how Claude is paid for ---------------------------------------------------------------
+// ---- copying ------------------------------------------------------------------------------
 // Copies a text without the clipboard permission, which the desktop app gives to no page. -> whether it worked.
 function copyText(text) {
   const box = h('textarea', { class: 'visually-hidden', readonly: true, 'aria-hidden': 'true' });
@@ -743,6 +743,8 @@ function copyBtn(text) {
   } }, icon('copy'));
   return button;
 }
+
+// ---- how Claude is paid for ---------------------------------------------------------------
 // A command to run in a terminal, with Copy. Selecting it first needs no clipboard permission,
 // which the desktop app gives to no page, and leaves it selected when copying does not work.
 function commandLine(command) {
