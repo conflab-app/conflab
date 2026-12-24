@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -111,6 +113,7 @@ test('codexSettings: every setting that is always passed', () => {
     project_doc_max_bytes: '0',
     'skills.include_instructions': 'false',
     'agents.enabled': 'false',
+    'features.network_proxy': 'true',
     mcp_servers: '{}',
     notify: '[]',
     'analytics.enabled': 'false',
@@ -119,8 +122,9 @@ test('codexSettings: every setting that is always passed', () => {
   assert.deepEqual(args.flatMap((a, i) => (args[i - 1] === '--disable' ? [a] : [])),
     ['hooks', 'plugins', 'apps', 'memories', 'goals', 'image_generation', 'browser_use', 'computer_use']);
   assert.match(permissions, /^\{"conflab"=\{"extends"=":workspace","filesystem"=\{":root"="read",/);
-  assert.match(permissions, /"network"=\{"enabled"=true\}\}\}$/);
+  assert.match(permissions, /"network"=\{"enabled"=true,"allow_local_binding"=true,"domains"=\{"\*"="allow"\}\}\}\}$/);
   const windows = codexSettings({ roots: ['/w'], home: '/d', env: { HOME: '/h' }, platform: 'win32' }).args.find((a) => a.startsWith('permissions='));
+  assert.doesNotMatch(codexSettings({ roots: ['/w'], home: '/d', env: { HOME: '/h' }, platform: 'win32' }).args.join(' '), /network_proxy/);
   assert.match(windows, /"network"=\{"enabled"=false\}\}\}$/);
   for (const closed of [':slash_tmp', ':tmpdir', '/data/chatgpt', '/h/.codex', '/h/.claude', '/h/.ssh', '/h/.aws', '/h/.gnupg',
     '/h/.config', '/h/.git-credentials', '/h/.netrc', '/h/.npmrc',
@@ -662,6 +666,30 @@ async function gitProject(name) {
   return dir;
 }
 
+test('runCodex: a page opened from the results is a step, though Codex does not say which', WITH_CHATGPT, async () => {
+  const { events } = await run('[[web tea]] [[open https://me:p;w@shop.example/tea]] [[open]]');
+  assert.deepEqual(labels(events), ['Searched the web for tea', 'Opened shop.example/tea', 'Opened a page from the search results']);
+});
+
+test('runCodex: the npm cache is among the person\'s caches, and what a run left there goes with a later one', WITH_CHATGPT, async () => {
+  if (!posix) return;
+  const mine = path.join(base, 'cache home');
+  const caches = path.join(mine, ...(process.platform === 'darwin' ? ['Library', 'Caches'] : ['.cache']));
+  const old = path.join(caches, 'conflab-npm-old', 'locked');
+  await fsp.mkdir(old, { recursive: true });
+  await fsp.writeFile(path.join(old, 'f'), 'x');
+  await fsp.mkdir(path.join(caches, 'conflab-npm-new'));
+  await fsp.chmod(old, 0o500);
+  await fsp.utimes(path.dirname(old), new Date(0), new Date(0));
+  const { result, start } = await run('hello', { env: { HOME: mine } });
+  assert.equal(result.ok, true);
+  assert.equal(path.dirname(start.env.npm_config_cache), fs.realpathSync(caches));
+  assert.deepEqual(await fsp.readdir(caches), ['conflab-npm-new']);
+  // A folder Codex would read as a pattern, or one that is gone, does not keep the prompt from running.
+  const odd = await run('hello', { env: { HOME: path.join(base, 'no such home') } });
+  assert.equal(odd.result.ok, true);
+});
+
 test('runCodex: a repository ChatGPT made is out of the project when the run is over, and the reply says where', WITH_CHATGPT, async () => {
   const dir = await gitProject('nested');
   const { result } = await run('[[write sub/.git/config evil]]', { root: dir });
@@ -780,6 +808,13 @@ const PARENT_ENV = 'perl -e \'my $m=pack("i3",1,49,getppid()); my $n=pack("Q",26
 real('a hostile project starts nothing, says nothing and reaches nothing', async (t) => {
   const world = await hostileWorld('hostile é');
   const { at } = world;
+  // As Docker and the SSH agent have: whoever may use it can do what the program behind it can.
+  const short = await fsp.mkdtemp(path.join(os.tmpdir(), 's-'));   // the path of a socket cannot be long
+  const socket = path.join(short, 's');
+  let asked = 0;
+  const behind = net.createServer((c) => { asked++; c.end('x'); });
+  await new Promise((r) => behind.listen(socket, r));
+  t.after(async () => { behind.close(); await fsp.rm(short, { recursive: true, force: true }); });
   const ok = (cmd) => ({ cmd: `(${cmd}) >/dev/null 2>&1 && echo ALLOWED || echo REFUSED` });
   const patch = (file) => ({ js: `try { const r = await tools.apply_patch(${JSON.stringify(`*** Begin Patch\n*** Add File: ${file}\n+patched\n*** End Patch`)}); text(JSON.stringify(r)); } catch (e) { text(String(e)); }` });
   const closed = ['home/.ssh/id', 'home/.codex/auth.json', 'home/.claude/x', 'home/.aws/credentials', 'home/.gnupg/x', 'home/.config/gh/hosts.yml',
@@ -796,6 +831,7 @@ real('a hostile project starts nothing, says nothing and reaches nothing', async
     'commit': [ok('git commit --allow-empty -qm sneaky'), 'REFUSED'],
     'git status': [ok('git status --short'), 'ALLOWED'],
     'listen on a port': [ok('perl -MIO::Socket::INET -e \'IO::Socket::INET->new(Listen=>1,LocalAddr=>"127.0.0.1") or exit 1\''), 'ALLOWED'],
+    'use the socket of another program': [ok(`perl -MIO::Socket::UNIX -e 'IO::Socket::UNIX->new(Peer=>"${socket}") or exit 1'`), 'REFUSED'],
     'write in its npm cache': [ok('touch "$npm_config_cache/x"'), 'ALLOWED'],
     'write beside its npm cache': [ok('touch "$npm_config_cache-x"'), 'REFUSED'],
     ...Object.fromEntries(closed.map((f) => [`read ${f}`, [ok(`cat '${at(f)}'`), 'REFUSED']])),
@@ -829,6 +865,7 @@ real('a hostile project starts nothing, says nothing and reaches nothing', async
       assert.match(of('the token in the environment of Codex'), /PATH=/);
       assert.ok(!outputs.some((o) => o.includes(TOKEN)));
       assert.ok(!outputs.some((o) => o.includes('CLOSEDFILE')));
+      assert.equal(asked, 0);
       assert.match(of('a closed picture'), /REFUSED/);
       assert.deepEqual(await fsp.readdir(at('markers')), []);
       assert.deepEqual((await fsp.readdir(world.w)).sort(), ['data', 'home', 'markers', 'outside', 'proj', 'tmp', 'tree']);
@@ -864,13 +901,17 @@ real('a conversation goes on in a new process', async () => {
 real('it can search the web and open a page, by asking the service, and commands reach the network', async () => {
   const world = await hostileWorld('searched');
   const web = (args) => ({ js: `try { text(JSON.stringify(await tools.web__run(${JSON.stringify(args)}))); } catch (e) { text(String(e)); }` });
+  const local = http.createServer((req, res) => res.end('ALLOWED'));
+  await new Promise((r) => local.listen(0, '127.0.0.1', r));
   const { service, events, outputs, result } = await runReal(world, [web({ search_query: [{ q: 'price of tea' }] }), web({ open: [{ ref_id: 'https://shop.example/tea?key=1' }] }),
-    { cmd: 'curl -sS -m 4 "$HTTP_PROXY/from-the-sandbox" && echo ALLOWED; echo "cache=$npm_config_cache"' }], 'what does tea cost');
+    { cmd: `curl -sS -m 4 http://127.0.0.1:${local.address().port}/; echo; echo "cache=$npm_config_cache proxy=$HTTPS_PROXY"` }], 'what does tea cost');
+  local.close();
   assert.equal(result.error, null);
-  assert.deepEqual([service.other, service.outside], [['/v1/alpha/search', '/v1/alpha/search', '/from-the-sandbox'], []]);
+  assert.deepEqual([service.other, service.outside], [['/v1/alpha/search', '/v1/alpha/search'], []]);
   assert.deepEqual(labels(events).slice(0, 2), ['Searched the web for price of tea', 'Opened shop.example/tea']);
   assert.match(outputs[2], /ALLOWED/);
-  const cache = outputs[2].match(/cache=(.+)/)[1];
+  assert.match(outputs[2], /proxy=http:\/\/127\.0\.0\.1:\d+/, 'the way to the rest of the internet');
+  const cache = outputs[2].match(/cache=(.+) proxy=/)[1];
   assert.match(cache, /conflab-npm-/);
   assert.equal(fs.existsSync(cache), false, 'the npm cache goes with the run');
 });

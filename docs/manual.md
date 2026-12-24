@@ -520,9 +520,10 @@ This is not a wall around the project's own code. `npm install`, `npm test`, `np
 
 ### The internet
 
-Claude and ChatGPT can both search the web and open web pages, as they do in their own apps. You do not have to turn it on. The steps under a reply say what was searched for and which pages were opened, and everyone in the session sees that.
+Claude and ChatGPT can both search the web and open web pages, as they do in their own apps. You do not have to turn it on. The steps under a reply say what was searched for and which pages were opened, and everyone in the session sees that. When ChatGPT opens a page from its search results, the step does not say which one.
 
 - **What leaves your computer:** the search words and the addresses, as well as your prompt. Both AIs are told to put nothing private in them.
+- **A command can send files out.** On a Mac, ChatGPT's commands can read most files on your computer (section 2 says which are closed) and can use the internet. So a command could send out what it can read. The same goes for a command you allow Claude, and for `npm install`, which runs what the packages bring along.
 - **A web page can hold text that tries to give the AI orders.** Both are told to treat a page as information only, but no AI is safe from this. Look at the steps and the changed files after a turn that read pages you do not know.
 - **Bring in an outside chat** (section 5) stays without the internet.
 
