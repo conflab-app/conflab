@@ -140,10 +140,10 @@ describe('server', () => {
     assert.equal(r.headers['cache-control'], 'no-store');
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
     assert.equal(r.headers['referrer-policy'], 'no-referrer');
-    // The previews have an address of their own (previews.mjs); nothing else is let in.
-    const [, previews] = /frame-src (http:\/\/127\.0\.0\.1:\d+);/.exec(r.headers['content-security-policy']);
-    assert.equal(r.headers['content-security-policy'], CSP.replace("img-src 'self' data:; font-src 'self';", `img-src 'self' data: ${previews}; font-src 'self'; frame-src ${previews};`));
-    assert.notEqual(previews, `http://127.0.0.1:${sa.port}`);
+    // The previews and the running project have an address each (previews.mjs, project-run.mjs); nothing else is let in.
+    const [, previews, site] = /frame-src (http:\/\/127\.0\.0\.1:\d+) (http:\/\/127\.0\.0\.1:\d+);/.exec(r.headers['content-security-policy']);
+    assert.equal(r.headers['content-security-policy'], CSP.replace("img-src 'self' data:; font-src 'self';", `img-src 'self' data: ${previews}; font-src 'self'; frame-src ${previews} ${site};`));
+    assert.equal(new Set([previews, site, `http://127.0.0.1:${sa.port}`]).size, 3);
     const js = await request(sa.port, { path: '/app.js' });
     assert.equal(js.status, 200);
     assert.match(js.headers['content-type'], /^text\/javascript/);

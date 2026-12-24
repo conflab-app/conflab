@@ -2901,7 +2901,7 @@ decNarrow.addEventListener('change', () => {
 const previews = createPreviews({
   h, icon, setText, keepPlace, post, addToDraft, focusLost,
   view: () => view, name: (id) => nameOf(id), aiOf, fetch: (path) => fetch(path, { headers: { 'X-Conflab-Token': token } }),
-  narrow: decNarrow, panel: $('preview'), body: els.main, makeRoom: () => { if (!decNarrow.matches) showList(false); },
+  narrow: decNarrow, panel: $('preview'), siteBtn: $('site-btn'), copyBtn, body: els.main, makeRoom: () => { if (!decNarrow.matches) showList(false); },
   takeError: () => { const said = localError; localError = null; renderBars(); return said; },
 });
 

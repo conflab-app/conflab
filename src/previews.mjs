@@ -92,7 +92,7 @@ const picturePage = (src, name, base) => `<!doctype html><html lang="en"><head><
 
 // root: the project. parents: () => the origins of Conflab's own page.
 export async function startPreviews({ root, parents }) {
-  const helper = await fsp.readFile(new URL('./preview-helper.js', import.meta.url));
+  const helper = Buffer.concat(await Promise.all(['preview-closed.js', 'preview-helper.js'].map((f) => fsp.readFile(new URL(f, import.meta.url)))));
   const keys = new Map();         // key -> { sha, internet }
   const known = new Map();        // `${sha} ${internet}` -> key
   const trees = new Map();        // sha -> a promise of its files, the latest used last

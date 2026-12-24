@@ -338,7 +338,7 @@ When an answer makes or changes a web page (`.html`) or a picture (`.svg`, `.png
 2. The arrows go through its versions, one for each answer that changed it. While you look at the newest, the next one takes its place by itself.
 3. **Phone width** shows a page as wide as on a phone.
 
-To say something about one spot, click **Point at something**, then the spot, and write your note. Without control, **Share note** makes it a suggestion ([Suggest something](#suggest-something)): everyone sees it, with a pin on the spot. With control, **Add to my message** puts it in your prompt box. Either way the note says in words which part you mean, so the AI understands it.
+To say something about one spot, click **Mark something** (the pencil). Then click the spot, or draw a circle round what you mean, and write your note. Without control, **Share note** makes it a suggestion ([Suggest something](#suggest-something)): everyone sees it, with your circle or a pin on the spot. With control, **Add to my message** puts it in your prompt box. Either way the note says in words which part you mean, so the AI understands it.
 
 A preview is closed off, as a page that an AI wrote should be:
 
@@ -347,6 +347,21 @@ A preview is closed off, as a page that an AI wrote should be:
 - A link that leads out of the project is not followed.
 
 A page that must be built first, as in many app projects, does not show here: it needs the project to run.
+
+### Run the project beside the chat
+
+**Run project** is at the top when the project has a `package.json` with a `dev`, `start` or `serve` script. It opens a panel with the exact commands. Nothing runs until you click **Start**, or **Install and start** when the project's packages are missing.
+
+**This runs the project's code on your computer.** It can do whatever you can: read your files, use the internet. Everyone in the session can change that code, and so can the AI. Start it only if you trust them. A preview of a single page, described above, is closed off; this is not.
+
+- It runs for you only. The others start it on their own computers, if they want to.
+- Most projects show a change by themselves when an answer changed a file. If not, click **Reload**, or **Stop** and start again.
+- **Mark something** works here too. The note names the page, such as `/about`.
+- **Open in browser** shows the site in your own browser. Some sign-ins, pop-up windows and downloads work only there.
+- **Stop** ends it, and so does closing the project in Conflab.
+- If it does not start, the panel shows what the project said. With control, **Add this to my message** puts that in your prompt box.
+- Installing can change files of the project, such as `package-lock.json`. They are then listed as your own changes. The packages themselves (`node_modules`) are never shared.
+
 
 ### Review local changes
 

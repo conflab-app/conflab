@@ -147,7 +147,12 @@ test('the page gets the previews of an answer with its token, and a note on a sp
     assert.notEqual((await ask('commit=HEAD')).status, 200);
     assert.notEqual((await ask('commit=--all')).status, 200);
     const page = await get(`${url.origin}/`);
-    assert.match(page.headers['content-security-policy'], new RegExp(`img-src 'self' data: ${new URL(preview.base).origin}; font-src 'self'; frame-src ${new URL(preview.base).origin};`));
+    assert.match(page.headers['content-security-policy'], new RegExp(`img-src 'self' data: ${new URL(preview.base).origin}; font-src 'self'; frame-src ${new URL(preview.base).origin} http://127`));
+
+    // The project itself: asked and started with the token only, and never started by a look.
+    assert.equal((await get(`${url.origin}/api/site`)).status, 401);
+    assert.equal((await get(`${url.origin}/api/site/start`, { method: 'POST' })).status, 401);
+    assert.deepEqual(JSON.parse((await get(`${url.origin}/api/site`, { headers: { 'X-Conflab-Token': token } })).body).site, { state: 'off', sites: [] });
 
     await b.engine.tick();
     await b.engine.joinSession(session.id);
