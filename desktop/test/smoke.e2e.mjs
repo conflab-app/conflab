@@ -148,6 +148,20 @@ describe('the desktop app', () => {
     const title = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.getTitle()));
     assert.deepEqual(title, ['Conflab · Karl']);
 
+    // Light or dark, from the page to the whole app and back to the page; kept for the next start.
+    await page.emulateMedia({ colorScheme: null });   // Playwright pins pages to light
+    await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light'; });
+    const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const light = await ground();
+    await page.click('button[aria-label="Switch to dark mode"]');
+    await page.waitForSelector('button[aria-label="Switch to light mode"]');
+    assert.equal(await app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors), true);
+    assert.notEqual(await ground(), light);
+    await page.click('button[aria-label="Switch to light mode"]');
+    await page.waitForSelector('button[aria-label="Switch to dark mode"]');
+    assert.equal(await ground(), light);
+    await until(async () => ['light', 'system'].includes(JSON.parse(await fsp.readFile(path.join(userData, 'look.json'), 'utf8').catch(() => '{}')).look), 'the choice is kept');
+
     // The page may not leave its own server, and web links do not open inside the app.
     await page.evaluate(() => { window.location.href = 'https://example.com/'; }).catch(() => {});
     await new Promise((resolve) => setTimeout(resolve, 500));

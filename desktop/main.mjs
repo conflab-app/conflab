@@ -12,6 +12,7 @@ import { fixOf, startCheck } from './lib/check.mjs';
 import { menuTemplate } from './lib/menu.mjs';
 import { watchUpdates } from './lib/updates.mjs';
 import { watchAlerts } from './lib/alerts.mjs';
+import { keepLook } from './lib/look.mjs';
 import { invites, readCopy } from './lib/invite.mjs';
 import { keepSignIn, NOT_SAVED } from './lib/chatgpt.mjs';
 import { folderKey, openArg, projectFor, requestedFolder } from './lib/folders.mjs';
@@ -39,6 +40,7 @@ let checking = null;          // the check of this computer under way: a promise
 let checked = [];             // the lines of the last check, where the page's ids are looked up
 let recent = [];
 let updates = null;           // whether a newer Conflab exists; made when the app is ready
+let look = null;              // light or dark, as the person chose; made when the app is ready
 let alerts = null;            // tells the person when it is their turn; made when the app is ready
 let signIn = null;            // the ChatGPT sign-in, for all projects; made when the app is ready
 let chatgptHome = null;       // the folder it is kept in, which the engines and the check are told
@@ -51,7 +53,7 @@ let saveRecentList = null;    // writes the list one save at a time; made when t
 // A folder's key, or null for none ('' would resolve to the working folder).
 const keyOf = (folder) => (folder ? folderKey(folder) : null);
 // The page's own frame colours (public/style.css --side), so no white flash on opening.
-const background = () => (nativeTheme.shouldUseDarkColors ? '#0F151C' : '#F6F4EF');
+const background = () => (nativeTheme.shouldUseDarkColors ? '#1a1d2b' : '#e8edff');
 
 function focus(win) {
   if (win.isMinimized()) win.restore();
@@ -207,7 +209,7 @@ async function openNow(folder, into) {
 
   const env = hostEnv(process.env, await pathValue);
   const host = startHost({
-    fork: () => forkHost(folder, env), forceKill, onUpdateDismissed: (version) => updates.dismiss(version),
+    fork: () => forkHost(folder, env), forceKill, onUpdateDismissed: (version) => updates.dismiss(version), onLook: (value) => look.choose(value),
     onAlert: (alert) => { const project = [...projects.values()].find((p) => p.host === host); if (project) alerts.show(project.win, alert); },
     chatgpt: signIn,
   });
@@ -446,7 +448,8 @@ if (!app.requestSingleInstanceLock({ open: openArg(process.argv), cwd: process.c
       read: async (folder) => readCopy(folder, hostEnv(process.env, await pathValue)),
     });
     alerts = watchAlerts({ file: path.join(app.getPath('userData'), 'alerts.json'), Notification, dock: app.dock, focus });
-    await Promise.all([updates.load(), alerts.load()]);
+    look = keepLook({ file: path.join(app.getPath('userData'), 'look.json'), nativeTheme });
+    await Promise.all([updates.load(), alerts.load(), look.load()]);
     buildMenu();
     updates.check();
 

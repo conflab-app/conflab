@@ -4093,6 +4093,11 @@ export class Engine extends EventEmitter {
     this.emitIfChanged();
   }
 
+  // Light or dark, chosen on the page: the desktop app has it for all its windows. In a browser the page keeps it itself.
+  chooseLook(look) {
+    if (look === 'light' || look === 'dark') this.emit('look', look);
+  }
+
   dismissUpdate(version) {
     if (!this.update || version !== this.update.version) return;
     this.setUpdate(null);
@@ -4183,6 +4188,7 @@ export class Engine extends EventEmitter {
       model: (this.tool === 'chatgpt' ? this.gptModel() : this.local?.model) ?? null,
       claudePay: this.local?.claudePay ?? 'subscription',
       update: this.update ?? null,
+      appKeepsLook: this.listenerCount('look') > 0,
       // known: null while it is looked for.
       invite: this.invite ? { id: this.invite.id, n: this.invite.n, known: this.sessionIds.includes(this.invite.id) || (this.invite.looked ? false : null) } : null,
       // How the last prompt sent here went: see noteHanded. Numbers only; null before one.
