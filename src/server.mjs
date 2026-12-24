@@ -59,9 +59,9 @@ const scoped = (action) => (engine, body) => {
 const ACTIONS = new Map([
   // The first prompt rides along (D1): a first prompt that could not be shared comes back as
   // `firstPrompt` beside the view.
-  ['/api/session/start', (e, b) => e.startSession(str(b.title), b.prompt == null ? undefined : str(b.prompt) ?? '', { share: str(b.share) })],
+  ['/api/session/start', (e, b) => e.startSession(str(b.title), b.prompt == null ? undefined : str(b.prompt) ?? '', { share: str(b.share), mine: str(b.mine) })],
   ['/api/session/start/stop', (e) => e.stopStart()],
-  ['/api/session/join', (e, b) => e.joinSession(str(b.id), { same: b.same === true, name: str(b.name) })],
+  ['/api/session/join', (e, b) => e.joinSession(str(b.id), { same: b.same === true, name: str(b.name), mine: str(b.mine) })],
   ['/api/prompt', scoped((e, b) => e.sendPrompt(str(b.text)))],
   ['/api/stop', (e, b) => e.stop(b)],
   // files: only these of the changed files; without it, all.
@@ -142,9 +142,9 @@ function sendJson(res, status, value, headers = {}) {
 
 // details: what Git or this computer said, for the page to keep behind "Details".
 // more: `unshared`, what a start would share that only this computer has (codesync.unshared); `name`, the name
-// somebody in the session has already.
-function sendError(res, status, code, message, headers, details, { unshared, name } = {}) {
-  sendJson(res, status, { ok: false, error: { code, message, ...(details ? { details } : {}), ...(unshared ? { unshared } : {}), ...(typeof name === 'string' ? { name } : {}) } }, headers);
+// somebody in the session has already; `own`, the person's own files in the folder (codesync.ownFiles).
+function sendError(res, status, code, message, headers, details, { unshared, name, own } = {}) {
+  sendJson(res, status, { ok: false, error: { code, message, ...(details ? { details } : {}), ...(unshared ? { unshared } : {}), ...(own ? { own } : {}), ...(typeof name === 'string' ? { name } : {}) } }, headers);
 }
 
 // The body as an object. Read only after the Host, Origin and token checks passed.
@@ -230,6 +230,9 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
   keepAlive.unref();
 
   const message = (err) => (typeof engine.shown === 'function' ? engine.shown(err) : err.message);
+  // What Git or this computer said, for Details.
+  const DETAILS_MAX = 4000;
+  const technical = (text) => (text && typeof engine.shown === 'function' ? engine.shown(new Error(text), DETAILS_MAX) || null : null);
 
   async function handle(req, res) {
     const host = String(req.headers.host ?? '').toLowerCase();
@@ -352,10 +355,10 @@ export async function startServer({ engine, port = 4747, token = crypto.randomBy
       if (err instanceof HttpError) {
         sendError(res, err.status, err.code, err.message, err.headers);
       } else if (err instanceof ConflabError) {
-        sendError(res, 409, err.code, message(err), {}, err.detail?.technical ? message(new Error(err.detail.technical)) : null, err.detail);
+        sendError(res, 409, err.code, message(err), {}, technical(err.detail?.technical || err.detail?.stderr), err.detail);
       } else {
         console.error(err?.stack ?? err);
-        sendError(res, 500, 'internal', 'Something went wrong. See the terminal.');
+        sendError(res, 500, 'internal', 'Something unexpected went wrong in Conflab. Try again. If it stays, close Conflab and open it again.', {}, technical(err?.message));
       }
     });
   });

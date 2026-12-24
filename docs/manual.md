@@ -243,7 +243,13 @@ Starting, joining and catching up switch the folder Conflab works on to the sess
 
 A session is a working copy of the code, kept apart from the main version, plus one shared conversation.
 
-1. Start with a clean folder. Conflab shares the code in this folder as it was last saved, with everything saved before it, as the session's code (`conflab/<session>` on GitHub). If you have changed or new files, move them out of this folder, or put them away with `git stash -u` (`git stash pop` brings them back). To share them too, look through them with `git status` first, then save only those with `git add <file>` and `git commit -m "<what it is>"`.
+1. Open any project that is on GitHub, one you have worked on for years too. Conflab shares the code in this folder as it was last saved in Git, with everything saved before it, as the session's code (`conflab/<session>` on GitHub).
+
+   If this folder has files that are not saved in Git, Conflab lists them when you click **Start**, and nothing is shared yet. Click **Keep them on this computer and start** to go on without them:
+   - **New files** stay where they are. Git leaves exactly these files out on this computer (they are added to `.git/info/exclude`, which is never shared), so nobody else gets them. The AI on your computer can still read them. With more than 1,000 new files, whole new folders are left out, with everything that comes into them later. To end it for a file, delete its line there. Two things to know: Git does not protect a file it leaves out, so if the project later gets a file of the same name, `git pull` can write over yours; and if you use `git worktree`, the list counts for all folders of the project.
+   - **Changes to files the project has** are put away on this computer, and the session starts from the last saved version. **Bring my changes back**, at the top of the session, gets them back at any time.
+
+   To share them instead, click **Cancel**, look through them with `git status`, save only those with `git add <file>` and `git commit -m "<what it is>"`, then start.
 
    If this folder has saved work that is only on this computer so far, Conflab lists it before anything is shared. All of it would go out, also files you deleted again: they stay readable in the history. Click **Start and share all of it** only if every line may be read by the others. Otherwise start from a fresh copy of the project. Conflab goes by what this copy last saw of GitHub: after something was removed from the project's history there, run `git fetch` first.
 2. In the page, click **Start a session**.
@@ -277,7 +283,7 @@ If someone with your name is already in the session, Conflab asks whether that i
 
 1. They start `conflab` in their own copy of the project.
 2. They choose the session from the list on the left or open **Sessions** in a narrow window. Focus a session to see which branch it will switch to.
-3. Their copy switches to the session's code. If they have changes of their own in the folder, Conflab says "You have changes of your own in this folder. Move them out of this folder, or put them away with "git stash -u" ("git stash pop" brings them back), then join again." If the session tracks a file that Git ignores in their copy, Conflab stops the switch and names the file. Move it somewhere safe and join again.
+3. Their copy switches to the session's code. If they have files of their own there that are not saved in Git, Conflab lists them and asks first: new files stay where they are, on their computer only, and their changes are put away until they click **Bring my changes back**. If the session tracks a file that Git ignores in their copy, Conflab stops the switch and names the file. Move it somewhere safe and join again.
 
 If the project is public, a warning comes first (see "Public projects" in section 6).
 
@@ -352,7 +358,7 @@ If someone changes the session's code on GitHub directly, outside Conflab (from 
 
 Each session has a list of what you decided and what you ruled out, so nobody (and no AI) has to dig it out of the chat again. **Decisions** at the top opens it.
 
-- When an AI decides or rules something out in an answer, it is added by itself, and shown under that answer. **Undo** takes it out again.
+- What you decide in a message ("we should make it in Rust"), and what an AI decides or rules out in its answer, is added by itself. It shows under that answer once the answer is finished, not before. **Undo** takes it out again. Ideas you are only weighing are left out.
 - Everyone who has joined can add, change and remove entries, with or without control. **Add a decision** adds one by hand, with a reason if you like.
 - When a new entry takes the place of an old one, the answer shows which one ("Replaces ..."). The old one stays in the list, struck through. An AI does not always say in its answer that it went against an entry, so look at that line.
 - **Bring in an outside chat** is for work you did somewhere else, for example in a chat on a website. Paste the chat or your notes. Your own AI suggests entries, which uses one prompt of your plan. Only what you then add is shared, never the pasted text.
@@ -585,12 +591,14 @@ The list in the file replaces the default list. If you remove the line `allowedT
 | This folder has changes that are not shared yet (...). Share them, keep them on this computer or set them aside first. | Choose for the files listed at the top of the page (see section 5). |
 | Your copy has changes of its own. Set them aside, then take control. You can bring them back right after. | Click **Set my changes aside and catch up**, then **Take control**, then **Bring my changes back**. |
 | This folder has switched away from the session's code. Join the session again from the list. | Someone (or you) switched this folder to other work, for example with `git checkout` or `git switch`. Click the session in the list. |
-| You have changes of your own in this folder. Move them out of this folder, or put them away with "git stash -u" (...), then join again. | Move the changed files out of this folder, or run `git stash -u` in this folder: it puts them away, new files too (`git stash pop` brings them back). Then click the session again. |
+| This folder has ... new files and ... changed files that are not saved in Git yet | Nothing was shared or changed. **Keep them on this computer and start** (or **join**) goes on without them; see step 1 of starting a session (section 5). |
+| GitHub did not take this project's code: it was saved with your private email address, and your GitHub account blocks that. ... | Open [github.com/settings/emails](https://github.com/settings/emails), untick **Block command line pushes that expose my email** and try again. Anyone who can open the project can then see that address in its history. To keep the block, take the "noreply" address from that page, run `git config user.email "<that address>"` in this folder, save one more change with `git commit`, and try again. |
+| GitHub's rules for this project did not allow it. ... | Someone set rules for branches on GitHub (**Settings**, then **Rules** or **Branches**). The project's owner has to let branches that start with `conflab/` and `conflab-data/` be made and changed. |
 | You joined this session, but this folder could not be switched to conflab/...: ... Fix that, then join the session again. | You are in the session on GitHub, but git could not put this folder on the session's branch. The words after the colon are git's reason, for example another program was using the folder. Fix that, then click the session in the list again: it switches the folder and does not join a second time. |
 | Someone called ... is already in this session | Click **Yes, that is me** if you joined from another computer. If not, type another name and click **Join with this name**. |
 | Git does not know who you are yet, so your work could not be saved. ... | Run the two commands it names in a terminal, with your own name and email address, then try again. Everyone on a project can see both with your work. GitHub can give you an address that hides your own: look under **Settings**, then **Emails**. |
 | This project is still empty, and a session needs something to start from. ... | Open the project on GitHub, add a README there, run `git pull` in this folder and try again. |
-| Starting also shares ... earlier saves (commits) that are only on this computer so far | See step 1 of starting a session (section 4). |
+| Starting also shares ... earlier saves (commits) that are only on this computer so far | See step 1 of starting a session (section 5). |
 | A session with this name already exists. | Pick another name, or join that session from the list. |
 | Claude is busy. Trying again (2 of 10). | Nothing. Claude Code tries again by itself. |
 | A prompt takes long to start | Close other Conflabs that are open for the same project, in another terminal window or in the desktop app. Then send a prompt and click **Last prompt timing** under your name at the bottom left (make the window wider if the list on the left is not shown): "Last prompt: shared in 0.4 s, Claude started after 1.9 s". If it is still slow, tell us those two numbers and what the box under your prompt said while you waited (for example "Sharing your prompt…"). |
@@ -598,9 +606,10 @@ The list in the file replaces the default list. If you remove the line `allowedT
 | Git is still combining changes in this folder. ... | You ran `git pull` and Git could not combine every file. When the files are as they should be (no places marked with `<<<<<<<` and `>>>>>>>` left), run `git commit -a --no-edit` in this folder: it saves the combined files. Or run `git merge --abort`: it puts the folder back as it was before. |
 | An earlier Git command in this folder stopped half way. ... | Run the command the message gives (for example `git rebase --abort`) in this folder: it puts the folder back as it was before. |
 | The session is changing too fast. Try again. | Click again. |
-| A git error that mentions "Authentication failed" or "Permission denied" | Your git login for GitHub does not work. Check that `git push` works in a terminal in this folder. |
-| Lost contact with Conflab on this computer. Is it still running? | Look at the terminal. If Conflab stopped, start it again. |
-| Conflab on this computer was restarted or stopped. Open the new link printed in your terminal. | Use the new link in the terminal. The old one no longer works. |
+| Git is not signed in to GitHub on this computer. ... / GitHub did not let you change this project. ... | Sign in once with [GitHub Desktop](https://github.com/apps/desktop), or run `gh auth login`. Check that `git push` works in a terminal in this folder. If it says you may not change the project, its owner has to add you as a collaborator. |
+| Any other message about Git or GitHub | It says what went wrong and what to do. Click **Details** under it for Git's own words; they help whoever helps you. |
+| Conflab on this computer does not answer. If it does not come back by itself, close Conflab and open it again. | Conflab may have stopped. Open it again; your sessions and files are as they were. |
+| Conflab on this computer was restarted or stopped. Close this window and open Conflab again. If you started it in a terminal, use the new link there. | The old page or link no longer works. |
 | Open Conflab from the link printed in your terminal. | You opened the page without its key. Use the link from the terminal. |
 
 Messages in the terminal when Conflab will not start:
@@ -608,7 +617,8 @@ Messages in the terminal when Conflab will not start:
 | What the terminal says | What to do |
 |---|---|
 | This folder is not inside a git repository. | Go to your copy of the shared project first. |
-| This project is not linked to a shared copy on GitHub (Git calls that link "origin"). Conflab needs a project you cloned from GitHub. | Use a copy you made with `git clone` from GitHub. |
+| This project is only on this computer so far, and Conflab needs it on GitHub. ... | Add the folder to GitHub Desktop and click **Publish repository**, then open it in Conflab again. |
+| Conflab looks for the link to GitHub under the name "origin", and here it is called ... | Run the command it names in this folder. Nothing else changes. |
 | Conflab needs your name. ... | Run `git config user.name "Your Name"`, or start with `conflab --name "Your Name"`. |
 | Port 4747 is in use or not allowed on this computer. ... | Start with `conflab --port 5000` (any number 1024 or above). |
 | Conflab is already running for this folder. ... | Conflab is open for this folder already: in another terminal window (it says "Conflab is running"), or in the desktop app. Use that one, or close it first. If you are sure none is open, start again: a Conflab that crashed does not block the next start. |
@@ -748,7 +758,7 @@ You only need this if you do not want the ready-made installer.
    npm install
    npm run dist:win
    ```
-3. Run the installer `desktop\dist\Conflab Setup 0.6.0.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
+3. Run the installer `desktop\dist\Conflab Setup 0.6.1.exe`. Windows says it does not know the publisher: click **More info**, then **Run anyway**.
 
 If the build stops with "Cannot create symbolic link", turn on **Developer Mode** in the Windows settings (or run PowerShell as administrator) and build again.
 

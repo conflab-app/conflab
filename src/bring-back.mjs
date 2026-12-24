@@ -420,8 +420,8 @@ export async function settle(root, who) {
 // Brings back the changes `sha` that were put away. -> { back, copies: [{ of, name, kept, shown }], stays, kept }: the names
 // of files that are as the person had them, of the copies, and of those that the person had deleted and the session
 // changed. Where Git was told to pass over the person's file, the copy is kept back too: `keep` (codesync.keepHere) does
-// that. kept: it did; shown: it could not.
-export async function bringBack(root, sha, who, keep) {
+// that. kept: it did; shown: it could not. asItWas: what was marked for the next save is put back by the one who asks.
+export async function bringBack(root, sha, who, keep, { asItWas = false } = {}) {
   const { base, index, own, bytes } = await stashParts(root, sha);
   if (!index) throw new ConflabError('git', 'What was put away cannot be read.', { technical: `${sha} is no stash` });
   const head = await filesOf(root, 'HEAD');
@@ -443,7 +443,7 @@ export async function bringBack(root, sha, who, keep) {
     for (const p of exact.keys()) if (!known.has(p) && had.has(p)) mine.push({ p, was: had.get(p), is: { ...had.get(p) } });
   }
   // A version that was marked for the next save and then changed again is only there.
-  const between = (await changes(root, ['diff-tree', index, sha])).filter(({ p, was }) => was && isFile(was) && marked.has(p) && !sameVersion(was, head.get(p))).map(({ was }) => was);
+  const between = asItWas ? [] : (await changes(root, ['diff-tree', index, sha])).filter(({ p, was }) => was && isFile(was) && marked.has(p) && !sameVersion(was, head.get(p))).map(({ was }) => was);
   const out = NOTHING();
   const taken = new Set([...head.keys(), ...mine.filter((m) => m.is).map((m) => m.p)].map(fold));
   await onItsDisk(root, async (dir) => {

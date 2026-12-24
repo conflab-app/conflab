@@ -2427,7 +2427,7 @@ describe('fix round 1: the page\'s new lines tell the truth and can be read', ()
     assert.match(form, /finally \{[\s\S]*showStarting\(false\)/, 'and go back whatever happens');
     // ...until the one request for the session and its first prompt answers (D1, D8): no second
     // request for the prompt.
-    assert.match(form, /made = await post\('\/api\/session\/start', \{ title, prompt: text, share \}, go, \{\s*whole: true,/);
+    assert.match(form, /made = await post\('\/api\/session\/start', \{ title, prompt: text, share, mine \}, go, \{\s*whole: true,/);
     assert.match(form, /finally \{\s*starting = false;\s*showStarting\(false\);\s*\}\s*if \(!made\)/);
     assert.ok(!form.includes("'/api/prompt'"), 'the first prompt rides in the start');
     assert.ok(!/setTimeout|setInterval/.test(form), 'no timer');
@@ -2449,7 +2449,7 @@ describe('fix round 1: the page\'s new lines tell the truth and can be read', ()
     assert.deepEqual(firstPromptBack(refused, 'hello', ''), { error: 'Claude Code is not signed in.', box: 'hello' });
     assert.deepEqual(firstPromptBack(refused, 'hello', '  \n'), { error: 'Claude Code is not signed in.', box: 'hello' }, 'an empty box takes it');
     assert.deepEqual(firstPromptBack(refused, 'hello', 'half written'), { error: 'Claude Code is not signed in.', box: null }, 'never over text already there');
-    assert.deepEqual(firstPromptBack({ firstPrompt: { ok: false, message: 7 } }, 'x', ''), { error: 'Something went wrong. See the terminal.', box: 'x' });
+    assert.deepEqual(firstPromptBack({ firstPrompt: { ok: false, message: 7 } }, 'x', ''), { error: 'Something unexpected went wrong in Conflab. Try again. If it stays, close Conflab and open it again.', box: 'x' });
     // The page does with it what a failed POST /api/prompt does: the error in localError, the text in the box.
     const form = read('app.js').match(/function makeStartForm[\s\S]*?\n}\n/)?.[0] ?? '';
     assert.match(form, /const back = firstPromptBack\(made, text, textarea\.value\);/);

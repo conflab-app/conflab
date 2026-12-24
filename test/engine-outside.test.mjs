@@ -71,7 +71,7 @@ test('joining needs a clean folder and a free name', async () => {
     const stray = path.join(w.world.clones[1], 'stray.txt');
     await fsp.writeFile(stray, 'x');
     await assert.rejects(B.joinSession('join'), {
-      code: 'dirty', message: 'You have changes of your own in this folder. Move them out of this folder, or put them away with \"git stash -u\" (\"git stash pop\" brings them back), then join again.',
+      code: 'dirty', message: 'This folder has 1 new file that is not saved in Git yet: "stray.txt".',
     });
     await fsp.rm(stray);
     const B2 = w.engine(1, { nameOverride: 'KARL' });

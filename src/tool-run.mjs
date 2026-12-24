@@ -138,7 +138,8 @@ export function maskSecrets(str) {
   return String(str ?? '')
     .replace(/(<?)(`*)[^\s@<>()[\]"',;:]+@[^\s@<>()[\]"',;:]+\.[A-Za-z]{2,}(>?)/g,
       (_, open, ticks, close) => (open && close ? `${ticks}<email>` : `${open}${ticks}<email>${close}`))
-    .replace(/sk-ant-[A-Za-z0-9_-]*/g, 'sk-ant-…');
+    .replace(/sk-ant-[A-Za-z0-9_-]*/g, 'sk-ant-…')
+    .replace(/\b(gh[pousr]_|github_pat_|glpat-)[A-Za-z0-9_-]{8,}/g, '$1…');
 }
 
 // Relative to the project, with '/' on every system; outside it, the base name only.

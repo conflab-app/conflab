@@ -1,6 +1,6 @@
 {
   "name": "conflab",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Take turns vibe coding one git project, each on your own Claude or ChatGPT account.",
   "type": "module",
   "private": true,

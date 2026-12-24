@@ -8,12 +8,15 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { bringBack as bringBackAside, isFrom, latestAside, settle } from './bring-back.mjs';
+import { createHash } from 'node:crypto';
+import { bringBack as bringBackAside, changes, filesOf, isFrom, latestAside, nul, nulList, PROJECT, settle } from './bring-back.mjs';
 import { ConflabError } from './errors.mjs';
 import { cleanText, isValidId } from './ids.mjs';
-import { git, GitError, headSha, currentBranch, remoteSha, isRejectedPush, isRefLockRace, isOfflineError, readNamesAsStored } from './git.mjs';
+import { known, OFFLINE, TOO_SLOW } from './git-words.mjs';
+import { git, GitError, gitDir, headSha, currentBranch, remoteSha, isRejectedPush, isRefLockRace, isOfflineError, readNamesAsStored } from './git.mjs';
+import { renameWithRetry } from './local.mjs';
 import {
-  clashInIndex, clashText, clashTogether, fold, foldersOf, foldsNames, goneBetween, isLookedAt, leave, lookAt, looked, mendCrash, namesAfter, namesAt, placeOf, putTwinsBack,
+  clashInIndex, clashText, clashTogether, fold, foldersOf, foldsNames, goneBetween, isLookedAt, leave, lookAt, looked, mendCrash, namesAfter, namesAt, onItsDisk, placeOf, putTwinsBack,
   respell, secondText, sortFiles, spelledOtherwise, takeLongPaths, togetherText, tooLong, tooLongText,
 } from './names.mjs';
 import { notLookedAt, putAway } from './put-away.mjs';
@@ -53,7 +56,7 @@ async function timed(fn) {
     return await fn();
   } catch (err) {
     if (err?.timedOut) {
-      throw new ConflabError('timeout', 'Git took too long and was stopped.', { args: err.args, stderr: err.stderr });
+      throw new ConflabError('timeout', TOO_SLOW, { args: err.args, stderr: err.stderr });
     }
     throw err;
   }
@@ -67,7 +70,7 @@ async function net(fn) {
       return await fn();
     } catch (err) {
       if (!err?.timedOut && isOfflineError(err)) {
-        throw new ConflabError('offline', 'Cannot reach the shared repository.', { stderr: err.stderr });
+        throw new ConflabError('offline', known(err.stderr) ?? OFFLINE, { stderr: err.stderr });
       }
       throw err;
     }
@@ -80,7 +83,7 @@ async function isAncestor(root, a, b) {
   const r = await git(root, ['merge-base', '--is-ancestor', a, b], { allowFail: true });
   if (r.code === 0) return true;
   if (r.code === 1) return false;
-  throw new ConflabError('git', `Could not compare ${a} and ${b}.`, { stderr: r.stderr });
+  throw new ConflabError('git', 'Git could not compare two saved versions of this project. Try again. If it stays, run "git fsck" in this folder: it says whether something in the project\'s Git folder is damaged.', { stderr: r.stderr });
 }
 
 async function hasCommit(root, sha) {
@@ -94,7 +97,6 @@ async function refSha(root, ref) {
 
 const localBranchSha = (root, branch) => refSha(root, `refs/heads/${branch}`);
 
-const nulList = (out) => out.split('\0').filter(Boolean);
 
 // Entries from `git status`, untracked files always included,
 // whatever status.showUntrackedFiles says. A rename entry carries its old path
@@ -182,11 +184,11 @@ async function changedNow(root, head) {
   return [...theirs, ...own.filter((p) => !there.has(p)).map((p) => ({ xy: ' M', path: p }))];
 }
 
-// `found`: changedPaths without `head`, read beside other things. -> what it is with `head`.
+// `found`: changedEntries without `head`, read beside other things. -> what it is with `head`.
 export async function lookAgain(root, head, found) {
   if (!found.length) return found;
   const { accents, groups } = await namesAt(root, head);
-  return accents || groups.length ? changedPaths(root, head) : found;
+  return accents || groups.length ? changedEntries(root, head) : found;
 }
 
 // Files of the person's own that the way from the commit `from` to `target` would write over, because they are on the
@@ -583,7 +585,7 @@ export async function startPoint(root, id) {
 export function nameTaken(id, { head, remoteCode, remoteData, localCode }) {
   const branch = codeBranch(id);
   if (remoteCode && (remoteCode !== head || remoteData)) {
-    return new ConflabError('session-exists', `${branch} already exists on the shared repository.`, { branch });
+    return new ConflabError('session-exists', `The name ${branch} is taken on GitHub already. Pick another name for the session.`, { branch });
   }
   if (remoteData) return new ConflabError('session-exists', 'A session with this name already exists.', { id });
   if (localCode && localCode !== head) {
@@ -895,7 +897,7 @@ export async function saveWork(root, id, { message, since, paths, keep, made, tr
     if (add.length) await git(root, ['add', '-A', ...NAMES], named(add));
   } else await git(root, ['add', '-A'], { env });
   const diff = await git(root, ['diff', '--cached', '--no-renames', '--raw', '--no-abbrev', '-z'], { env, allowFail: true });
-  if (diff.code !== 0) throw new ConflabError('git', 'Could not check for changes.', { stderr: diff.stderr });
+  if (diff.code !== 0) throw new ConflabError('git', 'Git could not look for changes in this folder. Your files are as they were. Try again.', { stderr: diff.stderr });
   const taken = new Set(only.map(plain));
   let staged = rawEntries(diff.stdout);
   // Marked in the index, and not to go out: by the person before (the marks are put back afterwards), or by the
@@ -1081,6 +1083,22 @@ async function excludeFile(root) {
   return { file, text };
 }
 const cannotKeep = (err) => { throw new ConflabError('in-use', 'Git\'s own list of files to pass over (.git/info/exclude) cannot be changed in this project, so nothing was changed. Allow writing to it, then try again.', { technical: err.message }); };
+// All of a file or none of it, also when Conflab or the computer stops in the middle: with half of the lines, Git would see
+// files that were to stay here.
+async function writeWhole(file, text, encoding = 'utf8') {
+  const at = await fsp.realpath(file).catch(() => file);
+  const mode = (await fsp.stat(at).catch(() => null))?.mode;
+  if (mode !== undefined) await fsp.access(at, fs.constants.W_OK);
+  const tmp = `${at}.conflab-${process.pid}.tmp`;
+  try {
+    await fsp.writeFile(tmp, text, { encoding, mode });
+    await renameWithRetry(tmp, at);
+  } catch (err) {
+    await fsp.rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+const writeExclude = (file, text) => writeWhole(file, text, 'latin1').catch(cannotKeep);
 // The line in it for a file, or for a whole folder as "dir/", as `text` has it.
 const keepLine = (p) => Buffer.from(`/${p.replace(/[\\*?[]/g, '\\$&').replace(/ (?=\/?$)/, '\\ ')}`).toString('latin1');
 
@@ -1103,7 +1121,7 @@ export async function stopKeeping(root, name) {
   const lines = (text ?? '').split('\n');
   const left = lines.filter((l) => l.replace(/\r$/, '') !== keepLine(name));
   if (left.length === lines.length) return false;
-  await fsp.writeFile(file, left.join('\n'), 'latin1').catch(cannotKeep);
+  await writeExclude(file, left.join('\n'));
   return true;
 }
 
@@ -1116,9 +1134,9 @@ export async function keepHere(root, files) {
   const { file, text: before } = await excludeFile(root);
   const lines = files.map((p) => `${keepLine(p)}\n`).join('');
   await fsp.mkdir(path.dirname(file), { recursive: true }).catch(cannotKeep);
-  await fsp.writeFile(file, `${before ?? ''}${before && !before.endsWith('\n') ? '\n' : ''}${lines}`, 'latin1').catch(cannotKeep);
+  await writeExclude(file, `${before ?? ''}${before && !before.endsWith('\n') ? '\n' : ''}${lines}`);
   // A mark in the index goes: Git passes over nothing that is there. The file itself stays.
-  const undo = () => (before === null ? fsp.rm(file, { force: true }) : fsp.writeFile(file, before, 'latin1'));
+  const undo = () => (before === null ? fsp.rm(file, { force: true }) : writeExclude(file, before));
   await unmark(root, files).catch(async (err) => { await undo(); throw err; });
   const still = (await changedEntries(root, await headSha(root))).map((e) => e.path).filter(among(files));
   if (!still.length) return;
@@ -1339,7 +1357,7 @@ export async function catchUp(root, id, codeCommit) {
       if (long) return { ...status, tooLong: long };
       const files = overwrittenPaths(r.stderr);
       if (files) return { ...status, reason: 'local-changes', files };
-      throw new ConflabError('git', 'Could not catch up.', { stderr: r.stderr });
+      throw new ConflabError('git', known(r.stderr) ?? 'This folder could not be brought up to date with the session. Your files are as they were, and Conflab tries again.', { stderr: r.stderr });
     }
     return stepStatus(root, id, codeCommit);
   }
@@ -1428,10 +1446,160 @@ export async function setAside(root, id, now, who) {
 }
 
 export { latestAside };
+export { foldsNames as foldsHere };
+
+// ---- A person's own files, before a session is started or joined ------------------------------
+
+// The new files that were files of the project under another name, renamed or moved in the folder: Git sees a deleted file
+// and a new one. The two belong together: only with both of them is nothing missing from the project.
+async function movedHere(root, entries) {
+  const gone = entries.filter((e) => e.gone).map((e) => e.path);
+  const fresh = entries.filter((e) => e.fresh && !e.path.endsWith('/')).map((e) => e.path);
+  if (!gone.length || !fresh.length) return new Set();
+  const head = await filesOf(root, 'HEAD');
+  return onItsDisk(root, async (dir) => {
+    const env = { GIT_INDEX_FILE: path.join(dir, 'moved'), GIT_LITERAL_PATHSPECS: '1' };
+    await git(root, ['update-index', '-z', '--index-info'], { env, input: nul(gone.filter((p) => head.has(p)).map((p) => `${head.get(p).mode} ${head.get(p).id} 0\t${p}`)) });
+    await git(root, ['add', '-f', '-N', '--pathspec-from-file=-', '--pathspec-file-nul'], { env, input: nul(fresh) });
+    const f = nulList((await git(root, ['diff', '--no-ext-diff', '--no-textconv', '-M', '--diff-filter=R', '--name-status', '-z'], { env, timeoutMs: LONG })).stdout);
+    return new Set(f.filter((_, n) => n % 3 === 2));   // R100, old name, new name
+  });
+}
+
+async function ownKinds(root, entries) {
+  const moved = await movedHere(root, entries);
+  // A new file in a folder that takes the place of a deleted file cannot stay: that file comes back.
+  const gone = new Set(entries.filter((e) => e.gone).map((e) => e.path));
+  const stays = (e) => e.fresh && !moved.has(e.path) && !foldersOf(e.path).some((dir) => gone.has(dir));
+  return { fresh: entries.filter(stays), changed: entries.filter((e) => !stays(e)) };
+}
+
+// The person's own files in this folder (`entries`: changedEntries at the commit `head`), to ask them about before a
+// session is started or joined: { id (of this very list: the answer names it), fresh (how many new files, which can
+// stay here), changed (how many others, which are put away), rows (the first ones: { name ("dir/": a whole new
+// folder), files }), more (how many lines are left), whole (only when true: too many to name, so whole folders stay) }.
+const OWN_ROWS = 6;
+export async function ownFiles(root, head, entries, most) {
+  const { fresh, changed } = await ownKinds(root, entries);
+  const list = inFolders(entries, inNewFolder(entries) ? await foldersAt(root, head) : () => false);
+  const id = createHash('sha256').update(JSON.stringify([fresh, changed].map((l) => l.map((e) => e.path).sort()))).digest('hex').slice(0, 32);
+  return {
+    id, fresh: fresh.length, changed: changed.length,
+    rows: list.slice(0, OWN_ROWS).map(({ name, files }) => ({ name, files })), more: Math.max(0, list.length - OWN_ROWS),
+    ...(fresh.length > most && { whole: true }),
+  };
+}
+
+// Whether Git is in the middle of something here, or left a file half done: nothing is put away then. -> why, or null.
+export async function halfDone(root, entries, then) {
+  const busy = await inProgress(root);
+  if (busy) return busyText(busy, then);
+  return entries.some((e) => e.half)
+    ? 'Two versions of a file are only half combined in this folder (Git marks the places with <<<<<<< and >>>>>>>). '
+      + `Finish that in your editor and save it with "git add" and "git commit", then ${then}.` : null;
+}
+
+// What clearFolder is doing is noted in Conflab's own folder until the session is open: after a crash the next start of
+// Conflab finds it there, and puts all of it back. -> the note, or null.
+const noteFile = async (root, name) => path.join(await gitDir(root), 'conflab', name);
+const CLEARING = 'clearing.json';
+const KEPT = 'kept-files.json';
+const readNote = async (root, name) => {
+  try { return JSON.parse(await fsp.readFile(await noteFile(root, name), 'utf8')); } catch { return null; }
+};
+const writeNote = async (root, name, value) => {
+  const file = await noteFile(root, name);
+  await fsp.mkdir(path.dirname(file), { recursive: true });
+  await writeWhole(file, JSON.stringify(value));
+};
+const dropNote = async (root, name) => fsp.rm(await noteFile(root, name), { force: true });
+export async function notCleared(root) {
+  const note = await readNote(root, CLEARING);
+  return note && isValidId(note.id) && Array.isArray(note.kept) && Array.isArray(note.staged) ? note : null;
+}
+
+export const clearingTold = (root) => dropNote(root, CLEARING);
+
+// All of what clearFolder did as `note` says, undone: only while the folder is on the same branch and commit as then.
+export async function undoClearing(root, note, who) {
+  const aside = await latestAside(root, note.id);
+  // The changed files first: a copy that has to be made of one is kept back too.
+  if (aside && aside.sha !== note.last) await bringBackAside(root, aside.sha, who, (files) => keepHere(root, files), { asItWas: true });
+  if (note.kept.length) {
+    const mine = new Set(note.kept.map(keepLine));
+    const { file, text } = await excludeFile(root);
+    if (text !== null) await writeExclude(file, text.split('\n').filter((l) => !mine.has(l)).join('\n'));
+  }
+  // What was marked for the next save.
+  if (note.staged.length) {
+    const lines = [...note.staged.filter((s) => !s.is).map((s) => `0 ${'0'.repeat(note.head.length)}\t${s.p}`), ...note.staged.filter((s) => s.is).map((s) => `${s.is.mode} ${s.is.id} 0\t${s.p}`)];
+    await git(root, ['update-index', '-z', '--index-info'], { input: nul(lines), timeoutMs: LONG });
+    await git(root, ['update-index', '-q', '--refresh'], { allowFail: true, timeoutMs: LONG });
+  }
+  await dropNote(root, CLEARING);
+}
+
+// Where a person's own files are that could not be put back. note: { away, kept }
+export const whereTheyAre = ({ away, kept }) => [
+  away ? 'The files you had changed are put away safely on this computer: "git stash pop" in this folder brings them back, and so does "Bring my changes back" once you are in the session.' : '',
+  kept.length ? `Your new files are still in this folder, and Git passes over them now: ${nameList(kept)}.` : '',
+].filter(Boolean).join(' ');
+
+// Only on the person's click: makes the folder clean for session `id`. New files stay where they are and are kept out of
+// Git here (keepHere); everything else is put away (putAway), where bringBack finds it in that session. Nothing is
+// deleted. most: how many names are kept one by one; above that, whole new folders are.
+// -> { kept: [names], away (whether something was put away), undo() (all of it as it was before), done() (the session is
+// open, or the person was told where their files are) }. When it cannot be done, that is undone already.
+export async function clearFolder(root, id, now, entries, { head, branch, who, most }) {
+  checkId(id);
+  const { fresh, changed } = await ownKinds(root, entries);
+  let kept = fresh.map((e) => e.path);
+  if (kept.length > most) kept = inFolders(fresh, await foldersAt(root, head)).map((r) => r.name);
+  if (kept.length > most) {
+    throw new ConflabError('dirty', `This folder has ${fresh.length} new files that are not saved in Git: too many to leave out one by one. `
+      + 'Name their folders in a file called .gitignore and save that in Git, or move them out of this folder. Then try again.');
+  }
+  const had = new Set((kept.length ? (await excludeFile(root)).text ?? '' : '').split(/\r?\n/));
+  const staged = (await changes(root, ['diff-index', '--cached', 'HEAD'])).filter(({ was, is }) => was?.mode !== PROJECT && is?.mode !== PROJECT).map(({ p, is }) => ({ p, is }));
+  const note = { id, head, branch, last: (await latestAside(root, id))?.sha ?? null, kept: kept.filter((p) => !had.has(keepLine(p))), staged };
+  const out = { kept: [], away: false };
+  out.undo = () => undoClearing(root, note, who);
+  out.done = async () => {
+    if (out.away && out.kept.length) await writeNote(root, KEPT, { id, kept: out.kept });
+    await dropNote(root, CLEARING);
+  };
+  await writeNote(root, CLEARING, note);
+  try {
+    if (changed.length) {
+      const names = changed.filter((e) => e.named).map((e) => e.path);
+      if (names.length) await unmark(root, names);
+      await putAway(root, id, now, changed, () => { out.away = true; }, { anew: true });
+    }
+    if (kept.length) {
+      await keepHere(root, kept);
+      out.kept = kept;
+    }
+    const left = await changedEntries(root, head);
+    if (left.length) {
+      throw new ConflabError('dirty', `Conflab cannot put these away for you: ${nameList(left.map((e) => e.path))}. `
+        + 'They changed just now, or are a Git project of their own inside this one. Save them in Git, or move them out of this folder, then try again.');
+    }
+    return out;
+  } catch (err) {
+    try {
+      await out.undo();
+    } catch (again) {
+      await dropNote(root, CLEARING);
+      throw new ConflabError('dirty', `Conflab could not make this folder ready, nor put everything back as it was. ${whereTheyAre(out)}`, { technical: `${err.message}\n${again.message}` });
+    }
+    throw err;
+  }
+}
 
 // Only on the person's click: what Set aside put away last comes back (bring-back.mjs), and what a "git stash pop" or a
 // merge by hand left half done is ended, with both versions kept. A merge or rebase that the person is in the middle of
-// is left alone. `who`: the person's name, for the names of copies. -> { back, copies, stays, kept }
+// is left alone. `who`: the person's name, for the names of copies. -> { back, copies, stays, kept, out (new files that
+// clearFolder kept when it put these away, and that Git still passes over) }
 export async function bringBack(root, id, who) {
   checkId(id);
   await checkOnBranch(root, id);
@@ -1447,5 +1615,12 @@ export async function bringBack(root, id, who) {
   if (half && !(aside && await isFrom(root, aside.sha, half.theirs))) return { back: [], copies: half.copies, stays: half.stays, kept: half.kept };
   const r = await bringBackAside(root, aside.sha, who, (files) => keepHere(root, files));
   const copies = [...r.copies, ...(half?.copies ?? []).filter((c) => !r.copies.some((x) => x.name === c.name))];
-  return { ...r, copies, kept: half?.kept ?? null };
+  const note = await readNote(root, KEPT);
+  let out = [];
+  if (note?.id === id && Array.isArray(note.kept)) {
+    const lines = new Set(((await excludeFile(root).catch(() => null))?.text ?? '').split(/\r?\n/));
+    out = note.kept.filter((p) => lines.has(keepLine(p)));
+    await dropNote(root, KEPT);
+  }
+  return { ...r, copies, kept: half?.kept ?? null, ...(out.length && { out }) };
 }

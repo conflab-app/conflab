@@ -1,6 +1,7 @@
 // The data branch `conflab-data/<id>`: the shared conversation and turn state.
 // It lives in a private worktree inside the clone's git folder and is only ever
 // changed by compare-and-swap: refresh, apply a change, push; retry if beaten.
+import { known, OFFLINE, TOO_SLOW } from './git-words.mjs';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -38,7 +39,7 @@ function checkId(id) {
 }
 
 function offline(err) {
-  return new ConflabError('offline', 'Cannot reach the shared repository.', { stderr: err.stderr });
+  return new ConflabError('offline', known(err.stderr) ?? OFFLINE, { stderr: err.stderr });
 }
 
 // A data worktree is <git dir>/conflab/data/<id>; Conflab's empty hooks folder is
@@ -130,7 +131,7 @@ async function asOfflineOrTimedOut(run) {
 const lostRace = (err) => isRejectedPush(err) || isRefLockRace(err);
 
 function badData(what) {
-  return new ConflabError('bad-data', 'The shared session data is damaged.', { what });
+  return new ConflabError('bad-data', 'What GitHub has of this session is damaged, so Conflab cannot open it. The project\'s code is not touched. Start a new session, or join another one.', { what });
 }
 
 const toJson = (value) => JSON.stringify(value, null, 2) + '\n';
@@ -608,7 +609,7 @@ export async function pushSession(root, id, sha, { withCode = true, hooks = fals
         await removeLocal(root, dir, id).catch(() => {});
         // Not seen by the one look, but the server may still be applying it.
         if (err?.timedOut) {
-          throw new ConflabError('timeout', 'Git took too long and was stopped. The session may still have reached GitHub: if it shows in the list, join it.', { stderr: err.stderr });
+          throw new ConflabError('timeout', 'GitHub took too long to answer, so Conflab stopped waiting. The session may still have reached GitHub: if it shows in the list, join it. If not, start it again.', { stderr: err.stderr });
         }
         if (lostRace(err)) throw sessionExists(id);
         throw err;
@@ -618,7 +619,7 @@ export async function pushSession(root, id, sha, { withCode = true, hooks = fals
   });
 }
 
-const tookTooLong = (err) => new ConflabError('timeout', 'Git took too long and was stopped.', { stderr: err?.stderr });
+const tookTooLong = (err) => new ConflabError('timeout', TOO_SLOW, { stderr: err?.stderr });
 
 // After a start's push of session `id` ran out of time: whether it landed, by one look at the
 // remote. When the data branch there is `sha` (both branches were pushed), the clone is left as
@@ -668,7 +669,7 @@ async function fetchData(dir, id, cwd = dir, { withCode = false, timeoutMs = LON
   } catch (err) {
     if (err?.timedOut) throw tookTooLong(err);
     if (/couldn't find remote ref (refs\/heads\/)?conflab-data\//i.test(err?.stderr ?? '')) {
-      throw new ConflabError('no-session', 'This session does not exist on the shared repository.', { id });
+      throw new ConflabError('no-session', 'This session is not on GitHub any more. Someone may have removed it there.', { id });
     }
     throw err;
   }

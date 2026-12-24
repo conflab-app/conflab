@@ -628,6 +628,32 @@ export function unsharedWords({ commits = [], count = 0, more = false, gone = []
   return out;
 }
 
+// The person's own files in the folder (codesync.ownFiles) before a session is started, or joined (`joining`): what they
+// are and what happens to them. -> { lines: as unsharedWords gives them, button }
+export function ownFilesWords({ fresh = 0, changed = 0, rows = [], more = 0, whole = false } = {}, joining = false) {
+  const n = (count, what) => `${count} ${what} file${count === 1 ? '' : 's'}`;
+  const it = (count) => (count === 1 ? 'it' : 'them');
+  const both = [fresh ? n(fresh, 'new') : '', changed ? n(changed, 'changed') : ''].filter(Boolean).join(' and ');
+  const lines = [{ text: `This folder has ${both} that ${fresh + changed === 1 ? 'is' : 'are'} not saved in Git yet:` },
+    { items: [...rows.map(({ name, files }) => (files > 1 ? `${name} (${files} files)` : name)), ...(more > 0 ? [`and ${more} more`] : [])] }];
+  if (fresh) lines.push({ text: `The new ${fresh === 1 ? 'file stays' : 'files stay'} in this folder, on this computer only. The others do not get ${it(fresh)}.`
+    + `${whole ? ' There are too many to name, so whole new folders are left out, with all that comes into them later.' : ''}`
+    + ` Git no longer looks after ${it(fresh)}: if the project gets a file of the same name later, "git pull" can write over yours.` });
+  if (changed) {
+    lines.push({ text: `Your changes to files the project already has are put away safely on this computer, and ${joining ? 'this folder switches to the session\'s code' : 'the session starts from the last saved version'}. `
+      + '“Bring my changes back” in the session gets them back at any time.' });
+  }
+  lines.push({ text: `Do you want to share ${it(fresh + changed)} instead? Save ${it(fresh + changed)} in Git first (commit), then ${joining ? 'join' : 'start'}.` });
+  return { lines, button: `Keep ${it(fresh + changed)} on this computer and ${joining ? 'join' : 'start'}` };
+}
+
+// A message with its web addresses apart, for the page to make links of: [{ text }, { url }]. Only pages of GitHub's:
+// part of a message can be what another program said.
+export function withLinks(text) {
+  return String(text ?? '').split(/(https:\/\/(?:github\.com|www\.githubstatus\.com)(?:\/[\w./-]*\w)?)/)
+    .map((part, i) => (i % 2 ? { url: part } : { text: part })).filter((p) => p.url || p.text);
+}
+
 // After a start, from its answer: null when the first prompt went to Claude (or none was sent);
 // when it could not (the answer's `firstPrompt`: say, a sign-in problem), { error, box }: the
 // error to show as a failed send shows it, and the text for the prompt box, or null to leave the
@@ -635,7 +661,7 @@ export function unsharedWords({ commits = [], count = 0, more = false, gone = []
 export function firstPromptBack(answer, text, boxText) {
   const first = answer?.firstPrompt;
   if (!first || first.ok !== false) return null;
-  const error = typeof first.message === 'string' && first.message ? first.message : 'Something went wrong. See the terminal.';
+  const error = typeof first.message === 'string' && first.message ? first.message : 'Something unexpected went wrong in Conflab. Try again. If it stays, close Conflab and open it again.';
   return { error, box: String(boxText ?? '').trim() ? null : text };
 }
 
@@ -1082,7 +1108,7 @@ export function wroteKept(item, view) {
 }
 
 export const keptNote = (files) => (files.length === 1
-  ? `${files[0]} stays on this computer only. To undo that, delete its line in .git/info/exclude.`
+  ? `${files[0]} stays on this computer only${files[0].endsWith('/') ? ', with all that comes into it' : ''}. To undo that, delete its line in .git/info/exclude.`
   : `${files.length} files stay on this computer only. To undo that, delete their lines in .git/info/exclude.`);
 
 // Views carry a rising `rev` from the engine. A POST answer can arrive after a newer
@@ -1118,6 +1144,7 @@ export function broughtText(r) {
     stays.length ? `You had deleted ${nameList(stays)}, but ${one(stays) ? 'it was changed meanwhile, so it stays' : 'they were changed meanwhile, so they stay'}.` : '',
     kept.length ? `${nameList(kept)} ${one(kept) ? 'stays' : 'stay'} on this computer only, as your own ${one(kept) ? 'file was' : 'files were'} before.` : '',
     shown.length ? `Git was told to leave your file alone, but cannot be told so for the copy: it would share ${nameList(shown)}.` : '',
+    r.out?.length ? `${one(r.out) ? 'This new file still stays' : 'These new files still stay'} on this computer only: ${nameList(r.out)}. If the others need ${one(r.out) ? 'it' : 'them'}, delete ${one(r.out) ? 'its line' : 'their lines'} in .git/info/exclude first.` : '',
     r.kept ? keptText(r.kept) : '',
   ].filter(Boolean).join(' ') || 'The session has all of these changes already.';
 }

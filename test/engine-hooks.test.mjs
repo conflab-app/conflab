@@ -260,7 +260,7 @@ test('fix M2: a start whose push times out and did not land is rolled back and s
     hook.hang();
     const err = await A.startSession('Stuck push', 'hello').then(() => null, (e) => e);
     assert.equal(err?.code, 'timeout', String(err));
-    assert.equal(err.message, 'Git took too long and was stopped. The session may still have reached GitHub: if it shows in the list, join it.');
+    assert.equal(err.message, 'GitHub took too long to answer, so Conflab stopped waiting. The session may still have reached GitHub: if it shows in the list, join it. If not, start it again.');
     assert.deepEqual(await startLeft(root, 'stuck-push'), leftNothing);
     assert.equal(A.view().session, null);
     for (const r of runStarts(times)) await until(() => !alive(r.pid), 'the held Claude to end');
@@ -289,7 +289,7 @@ test('fix M2: a join whose fetch times out says it timed out and leaves nothing;
     slow.hold();
     const err = await B.joinSession('slow-join').then(() => null, (e) => e);
     assert.equal(err?.code, 'timeout', String(err));
-    assert.equal(err.message, 'Git took too long and was stopped.');
+    assert.equal(err.message, 'GitHub took too long to answer, so Conflab stopped waiting. Check the internet connection, then try again.');
     assert.deepEqual(await joinLeft(rootB, 'slow-join'), (await joinLeft(rootB, 'never-there')));
     assert.equal(await branchOf(rootB), 'main');
     assert.deepEqual(await peopleOnRemote(w, 'slow-join'), ['karl']);
@@ -559,7 +559,7 @@ test('fix N1: a switch back that fails twice keeps the answer\'s code and says w
     // Another program holds the folder's index from just after the early switch.
     const { err } = await refusedEarlyStart(w, 'Back never', async () => fs.writeFileSync(lock, ''));
     assert.equal(err?.code, 'session-exists', String(err));
-    assert.match(err.message, /^conflab\/back-never already exists on the shared repository\. /);
+    assert.match(err.message, /^The name conflab\/back-never is taken on GitHub already\. Pick another name for the session\. /);
     assert.ok(err.message.endsWith(' This folder is still on conflab/back-never: switch it back to main with "git checkout main --".'), err.message);
     assert.equal(await branchOf(root), 'conflab/back-never');
     fs.rmSync(lock);
