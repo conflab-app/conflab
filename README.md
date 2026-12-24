@@ -1,4 +1,9 @@
-<p align="center"><img src="public/logo-light.svg" alt="Conflab" width="194"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/logo-dark.svg">
+    <img src="public/logo-light.svg" alt="Conflab" width="194">
+  </picture>
+</p>
 
 # Conflab
 
