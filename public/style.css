@@ -1992,3 +1992,68 @@ button.chip:hover, .pv-card-actions .btn:hover, .diff-head .btn-outline:hover {
 @media (forced-colors: active) {
   .btn, .person[data-state="holder"], .you-pill, .field, .req { border: 1px solid currentColor; }
 }
+
+/* ---- previews: cards under an answer, and the panel beside the conversation ------------ */
+.pr-cards { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 0 32px; }
+.pr-card {
+  display: flex; align-items: center; gap: 12px; width: 280px; max-width: 100%; padding: 8px; text-align: left; cursor: pointer;
+  border: 1.5px solid var(--edge-btn); border-radius: 11px; background: var(--surface); color: var(--ink);
+  transition: transform 80ms ease-out, box-shadow var(--d-fast) ease-out;
+}
+.pr-card:hover { box-shadow: 2px 2px var(--stamp); transform: translate(-1px, -1px); }
+.pr-look { display: grid; place-items: center; flex: none; width: 72px; height: 52px; overflow: hidden; border-radius: 6px; background: var(--wash); color: var(--pencil); box-shadow: inset 0 0 0 1px var(--line); }
+.pr-look.is-picture { background: #fff; }
+.pr-look img { width: 100%; height: 100%; object-fit: cover; }
+.pr-card-words { display: grid; min-width: 0; font-size: var(--t-13); line-height: 18px; }
+.pr-card-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 690; }
+.pr-card-kind, .pr-more { color: var(--muted); font-size: var(--t-12); }
+.spot-btn { margin-left: auto; }
+.spot-btn + .actions { margin-left: 8px; }
+
+.preview {
+  display: flex; flex-direction: column; flex: 1.35 1 0; min-width: 0; min-height: 0;
+  border-top: 1px solid var(--line); border-left: 1px solid var(--rule); background: var(--draft); font-size: var(--t-13); line-height: 20px;
+}
+.preview[hidden] { display: none; }
+.dec-full .preview { width: 100%; height: 100%; border: 0; }
+.pr-top { flex: none; padding: 12px 14px 10px; }
+.pr-title { display: flex; align-items: flex-start; gap: 12px; }
+.pr-names { min-width: 0; }
+.pr-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-15); font-weight: 690; line-height: 22px; }
+.pr-title h2:focus-visible { outline: none; }
+.pr-by { margin: 0; color: var(--muted); font-size: var(--t-12); line-height: 16px; }
+.pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.pr-tools .btn { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pr-tools .btn[aria-pressed="true"] { background: var(--pencil); color: var(--on-person); }
+.pr-versions { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px; border-radius: var(--r-sm); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.pr-versions[hidden] { display: none; }
+.pr-versions .icon-btn { margin: 0; }
+.pr-versions .icon-btn:disabled { opacity: .35; }
+.pr-older .icon { transform: rotate(180deg); }
+.pr-newer .icon { transform: none; }
+.pr-count { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+.pr-hint, .pr-web { flex: none; margin: 0; padding: 8px 14px; background: var(--post); color: var(--on-gold); }
+.pr-web .link-btn { margin-left: 8px; color: inherit; }
+.pr-web[hidden] { display: none; }
+.pr-stage { position: relative; display: flex; flex: 1 1 auto; justify-content: center; min-height: 0; padding: 0 14px 14px; }
+.pr-frame { flex: 1 1 auto; min-width: 0; overflow: hidden; border: 1px solid var(--edge-btn); border-radius: 9px; background: #fff; }
+.pr-frame.is-phone { flex: 0 1 390px; }
+.pr-frame:empty { display: none; }
+.pr-frame iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; color-scheme: light; }
+.pr-said { max-width: 340px; margin: auto; color: var(--muted); text-align: center; }
+.pr-said[hidden] { display: none; }
+.pr-note { flex: none; display: grid; gap: 8px; padding: 12px 14px 14px; border-top: 1px solid var(--line); background: var(--surface); }
+.pr-note[hidden] { display: none; }
+.pr-note label { font-weight: 690; overflow-wrap: anywhere; }
+.pr-note .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.pr-note .hint { flex: 1 1 200px; margin: 0; }
+.pr-look .icon { width: 24px; height: 24px; }
+
+/* ---- a block of code, with its copy button ---------------------------------------------- */
+.code { position: relative; margin: 12px 0; }
+.code > pre { margin: 0 !important; padding-right: 48px; }
+.copy-btn {
+  position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; height: 32px; padding: 0 8px;
+  border: 0; border-radius: var(--r-xs); background: var(--code-bg); color: var(--muted); font: 600 var(--t-12)/16px var(--font); cursor: pointer;
+}
+.copy-btn:hover { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line-strong); }

@@ -1,7 +1,8 @@
 // The page: DOM wiring only. The pure helpers live in render.js.
 // Everything that came from shared data is inserted as text (textContent / createTextNode).
 import { mergeSession, sessionPreview } from './session.js';
-import { parseText, parseLine, plainLine } from './text.js';
+import { createPreviews } from './preview.js';
+import { parseText, parseLine, plainLine, commandText } from './text.js';
 import {
   initials, headerStatus, statusKind, personStatus, colourOf, layoutState, filterItems,
   itemPlacement, composerState, passTargets, flipDeltas, motionMs, replyHeader, activitySummary,
@@ -720,6 +721,28 @@ modelSelect.addEventListener('change', async () => {
 });
 
 // ---- how Claude is paid for ---------------------------------------------------------------
+// Copies a text without the clipboard permission, which the desktop app gives to no page. -> whether it worked.
+function copyText(text) {
+  const box = h('textarea', { class: 'visually-hidden', readonly: true, 'aria-hidden': 'true' });
+  box.value = text;
+  document.body.append(box);
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* not allowed */ }
+  box.remove();
+  return ok;
+}
+function copyBtn(text) {
+  let back;
+  const button = h('button', { type: 'button', class: 'copy-btn', 'aria-label': 'Copy', title: 'Copy', onclick: () => {
+    const ok = copyText(text());
+    button.focus({ preventScroll: true });
+    button.replaceChildren(icon(ok ? 'check' : 'warn'), h('span', { role: 'status' }, ok ? 'Copied' : 'Select it and copy it yourself'));
+    clearTimeout(back);
+    back = setTimeout(() => button.replaceChildren(icon('copy')), 2000);
+  } }, icon('copy'));
+  return button;
+}
 // A command to run in a terminal, with Copy. Selecting it first needs no clipboard permission,
 // which the desktop app gives to no page, and leaves it selected when copying does not work.
 function commandLine(command) {
@@ -1462,7 +1485,7 @@ function spansEl(spans) {
 }
 function blockEl(b) {
   switch (b.type) {
-    case 'code': return h('pre', {}, h('code', {}, b.text));
+    case 'code': return h('div', { class: 'code' }, h('pre', {}, h('code', {}, b.text)), copyBtn(() => commandText(b.text)));
     // Under the page's own headings.
     case 'heading': return h(`h${Math.min(b.level + 2, 6)}`, {}, spansEl(b.spans));
     case 'rule': return h('hr');
@@ -1693,6 +1716,8 @@ function buildReply(el, item) {
   }
   if (item.commit) foot.append(h('button', { type: 'button', class: 'chip commit', title: `Show everything changed in ${item.commit}`, onclick: () => openDiff(item.commit) }, icon('commit'), h('span', { class: 'label mono' }, item.commit)));
   if (foot.childElementCount) reply.append(foot);
+  const cards = previews.cards(item);
+  if (cards) reply.append(cards);
   const mine = wroteKept(item, view);
   if (mine) {
     reply.append(h('div', { class: 'wrote-kept' }, h('span', {}, mine.text), mine.stop.map((name) => h('button', {
@@ -2200,6 +2225,7 @@ function suggestionEl(r) {
   const act = (how, label, cls, sign) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': `${how}:${r.key}`, onclick: (e) => end(how, e.currentTarget) }, sign ? icon(sign) : null, label);
   return h('div', { class: 'reading' }, h('div', { class: `suggestion ${colourClass(r.person)}` },
     h('div', { class: 'top' }, avatar(r.person, r.name, 20), h('span', { class: 'who' }, r.title),
+      r.spot ? h('button', { type: 'button', class: 'link-btn spot-btn', onclick: (e) => previews.showSpot(r.spot, e.currentTarget) }, 'Show the spot') : null,
       r.can === 'answer' ? h('span', { class: 'actions' }, act('dismissed', 'Dismiss', 'btn-ghost'), act('added', 'Add to draft', 'btn-outline', 'plus')) : null,
       r.can === 'withdraw' ? h('span', { class: 'actions' }, act('withdrawn', 'Take back', 'btn-ghost')) : null),
     h('p', { class: 'text' }, r.text)));
@@ -2833,6 +2859,7 @@ function placeList() {
 }
 function showList(on) {
   if (on === decOpen) return;
+  if (on) previews.close();
   decOpen = on;
   setText(decError, '');
   if (!on && view?.session) decState().gone.clear();
@@ -2866,6 +2893,14 @@ decNarrow.addEventListener('change', () => {
   if (view?.session) renderDecisions();
   if (decNarrow.matches && decOpen) decDialog.showModal();
   if (had?.offsetParent) had.focus();
+});
+
+// ---- previews: what an AI made, beside the conversation (preview.js) ----
+const previews = createPreviews({
+  h, icon, setText, keepPlace, post, addToDraft, focusLost,
+  view: () => view, name: (id) => nameOf(id), aiOf, fetch: (path) => fetch(path, { headers: { 'X-Conflab-Token': token } }),
+  narrow: decNarrow, panel: $('preview'), body: els.main, makeRoom: () => { if (!decNarrow.matches) showList(false); },
+  takeError: () => { const said = localError; localError = null; renderBars(); return said; },
 });
 
 function sayDecision(text) {
@@ -4407,12 +4442,14 @@ function render() {
       renderWelcome(view ? null : 'Connecting to Conflab…');
     }
     sessionId = null;
+    previews.close();
     barState = null;
     els.bar.replaceChildren();
     askSig = '';
     renderDecisions();
     return;
   }
+  previews.update();
   welcomeSig = '';
   els.main.classList.remove('no-session');
   els.welcome.hidden = true;

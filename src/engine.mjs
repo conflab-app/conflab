@@ -3204,8 +3204,8 @@ export class Engine extends EventEmitter {
     });
   }
 
-  suggest({ sessionId, text } = {}) {
-    return this.beside(sessionId, () => (s) => rules.suggest(s, this.me.id, text, this.now()));
+  suggest({ sessionId, text, spot } = {}) {
+    return this.beside(sessionId, () => (s) => rules.suggest(s, this.me.id, text, this.now(), spot));
   }
 
   endSuggestion({ sessionId, person, n, how } = {}) {
@@ -3519,6 +3519,16 @@ export class Engine extends EventEmitter {
       const sha = await this.commitFor(this.replyWith(commit, f).commit);
       if (!sha) return NOT_HERE_YET;
       return this.readPatch(sha, f);
+    });
+  }
+
+  // For the previews of a reply's files (previews.mjs): the whole id of its commit, null when that is not on this
+  // computer yet, and the files it changed.
+  previewOf(commit) {
+    return this.act(async () => {
+      if (!this.me) throw new ConflabError('no-session', 'Conflab has not started yet.');
+      const entry = this.replyWith(commit, null);
+      return { sha: await this.commitFor(entry.commit), files: Array.isArray(entry.files) ? entry.files : [] };
     });
   }
 

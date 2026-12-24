@@ -15,6 +15,19 @@ export function cleanSuggestion(text) {
   return clean && clean.length <= SUGGEST.text ? clean : null;
 }
 
+// A suggestion can be a note on a spot of a preview. Its text says where, in words, so it is whole without
+// this: an earlier Conflab drops it. file: of the project; place: a CSS selector; x, y: 0 to 1 within that.
+export function cleanSpot(spot) {
+  const line = (v, max) => typeof v === 'string' && v.length <= max && v.trim() !== '' && withoutHidden(v) === v && !/[\u0000-\u001f\u007f-\u009f]/.test(v);
+  const part = (n) => typeof n === 'number' && n >= 0 && n <= 1;
+  if (!spot || !line(spot.file, 1000) || !line(spot.place, 1000) || !part(spot.x) || !part(spot.y)) return null;
+  return { file: spot.file, place: spot.place, x: spot.x, y: spot.y };
+}
+export function withSpot(value) {
+  const spot = cleanSpot(value);
+  return spot ? { spot } : {};
+}
+
 const LAST = 1e9;
 const isNumber = (n) => Number.isSafeInteger(n) && n >= 1 && n <= LAST;
 
@@ -30,7 +43,7 @@ export function cleanRecord(value) {
     const text = cleanSuggestion(s?.text);
     if (!text || !isNumber(s.n) || seen.has(s.n) || !isIsoTime(s.at)) return [];
     seen.add(s.n);
-    return [{ n: s.n, text, at: s.at }];
+    return [{ n: s.n, text, at: s.at, ...withSpot(s.spot) }];
   }).sort((a, b) => a.n - b.n).slice(-SUGGEST.waiting);
   const e = value?.ended;
   const text = cleanSuggestion(e?.text);
