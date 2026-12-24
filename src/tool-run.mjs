@@ -170,6 +170,8 @@ export function describeTool(name, input, { root, home }) {
   else if ((name === 'Bash' || name === 'PowerShell') && typeof input.command === 'string' && input.command.trim()) {
     label = `Ran ${input.command.trim().split(/\r?\n/)[0].slice(0, 120)}`;
   } else if ((name === 'Glob' || name === 'Grep') && input.pattern) label = `Searched for ${input.pattern}`;
+  else if (name === 'WebSearch' && input.query) label = `Searched the web for ${input.query}`;
+  else if (name === 'WebFetch' && /^https?:\/\/[^/?#]/i.test(input.url)) label = `Opened ${input.url.replace(/^https?:\/\/(?:[^/?#@]*@)?/i, '').replace(/[?#].*$/s, '')}`;
   else label = `Used ${name}`;
   return cleanPaths(label, { root, home }).replace(CONTROL, ' ').slice(0, LABEL_MAX);
 }

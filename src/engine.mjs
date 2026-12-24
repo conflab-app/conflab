@@ -35,7 +35,7 @@ import { nameForFile } from './bring-back.mjs';
 import * as codesync from './codesync.mjs';
 import * as rules from './rules.mjs';
 import {
-  MODELS, CLAUDE_PAY, CLAUDE_ON_API, KEY_IN_SETTINGS, hasEnvKey, findClaude, buildArgs, standingInstructions, projectInstructions, runClaude, signInStatus, replyCost, NOT_RUN_HERE,
+  MODELS, CLAUDE_PAY, CLAUDE_ON_API, KEY_IN_SETTINGS, hasEnvKey, findClaude, buildArgs, WEB_TOOLS, standingInstructions, projectInstructions, runClaude, signInStatus, replyCost, NOT_RUN_HERE,
   cleanPaths, maskSecrets, claudeStats, streamJsonInput,
 } from './claude.mjs';
 import { runCodex, codexStats, sandboxNote, ENDED_EARLY } from './codex.mjs';
@@ -2273,7 +2273,7 @@ export class Engine extends EventEmitter {
       claudePath: this.claudePath,
       root: this.root,
       args: buildArgs({
-        allowedTools: this.local.allowedTools, systemPromptFile, resumeId, model, addDirs: images?.dir ? [images.dir] : [],
+        allowedTools: [...this.local.allowedTools, ...WEB_TOOLS], systemPromptFile, resumeId, model, addDirs: images?.dir ? [images.dir] : [],
         streamInput: stdin === null,
       }),
       stdin: stdin ?? undefined,

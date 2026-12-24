@@ -242,7 +242,9 @@ test('describeTool labels', () => {
   assert.equal(describeTool('Bash', { command: 'npm test\necho done' }, { root: r, home }), 'Ran npm test');
   assert.equal(describeTool('PowerShell', { command: 'x'.repeat(200) }, { root: r, home }), `Ran ${'x'.repeat(120)}`);
   assert.equal(describeTool('Grep', { pattern: 'TODO' }, { root: r, home }), 'Searched for TODO');
-  assert.equal(describeTool('WebFetch', { url: 'https://x' }, { root: r, home }), 'Used WebFetch');
+  assert.equal(describeTool('WebSearch', { query: 'price of tea' }, { root: r, home }), 'Searched the web for price of tea');
+  assert.equal(describeTool('WebFetch', { url: 'https://me:pw@shop.example/tea?key=1#top' }, { root: r, home }), 'Opened shop.example/tea');
+  assert.equal(describeTool('WebFetch', {}, { root: r, home }), 'Used WebFetch');
   assert.equal(describeTool('Bash', {}, { root: r, home }), 'Used Bash');
   assert.equal(describeTool('Bash', { command: `cat ${path.join(r, 'a')}` }, { root: r, home }), `Ran cat .${path.sep}a`);
   // control characters go, and every label is at most 200 characters

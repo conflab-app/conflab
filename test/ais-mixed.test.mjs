@@ -45,7 +45,7 @@ describe('a mixed session', WITH_CHATGPT, () => {
     const [{ developerInstructions: told, model }] = tobias.codex('thread/start');
     assert.equal(model, undefined);
     assert.match(told, /shared coding session called "Mixed"/);
-    for (const word of [/network/, /port/, /\.git/, /Do not run git commit/]) assert.match(told, word);
+    for (const word of [/network/, /search/, /private folders|on a port/, /\.git/, /Do not run git commit/]) assert.match(told, word);
     assert.equal(tobias.claude().length, 0);
 
     await B.pass('karl');

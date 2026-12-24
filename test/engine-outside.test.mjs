@@ -389,7 +389,8 @@ test('a turn put on top of changes from outside keeps its files byte for byte: a
     const latin1 = Buffer.from('caf\u00e9 cr\u00e8me\n', 'latin1');
     const g = gate(w, 0);
     await A.sendPrompt('work [[write a.txt from Claude]] [[write menu.txt x]]');
-    await until(() => fs.existsSync(path.join(rootA, 'menu.txt')), 'the run');
+    // Written, not only there: the x would land on top of these bytes.
+    await until(() => fs.existsSync(path.join(rootA, 'menu.txt')) && fs.readFileSync(path.join(rootA, 'menu.txt'), 'utf8') === 'x', 'the run');
     await fsp.writeFile(path.join(rootA, 'menu.txt'), latin1);
     await outsideCommit(w, id, { 'web.txt': 'web' });
     g.open();

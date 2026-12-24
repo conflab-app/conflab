@@ -134,7 +134,7 @@ In the Conflab app, choose **ChatGPT** under **Your AI** (at the bottom of the s
 The choice is yours alone, for this project on this computer, and you can change it between prompts. One person can use Claude and another ChatGPT in the same session: each reply says whose AI wrote it. The rest of this manual speaks of Claude. ChatGPT works the same way, except for this:
 
 - **It works in a sandbox**, a closed area that your computer guards. In it, ChatGPT runs commands without asking. It can change files in this project only. It can read other files on your computer, but not the places where sign-ins, keys and other apps' data are usually kept. Conflab closes those by a list, which cannot name every such place.
-- **No network.** Its commands cannot download, install packages or open a web page, and a test that starts a local server fails. Run such a command yourself.
+- **Its commands can use the internet**, on a Mac: they can download, install a project's packages and start a local server. They cannot install a program for the whole computer. On Windows they have no network, so run such a command yourself there. Searching the web works on both (see "The internet" in section 7).
 - **No projects with Git LFS** (a way to keep large files), and none whose Git settings start a file of the project. The page says so before anything is sent.
 - **No project hooks** (scripts that Git starts by itself) when Conflab saves and shares its work.
 - **Being tried out on Windows** (next part).
@@ -506,16 +506,25 @@ Conflab does not remove what was already shared, whether the project turns publi
 
 ## 7. What Claude may do
 
-This section is about Claude. ChatGPT works in a sandbox instead (section 2).
+This section is about Claude, apart from "The internet", which is about both. ChatGPT works in a sandbox instead (section 2).
 
 Claude runs on your computer, on your account. Without asking, it may:
 
-- change files in the project, and
+- change files in the project,
+- search the web and open web pages, and
 - run these commands (and anything after them): `git status`, `git diff`, `git log`, `git show`, `npm install`, `npm ci`, `npm test`, `npm run`, `node --test`, `pytest`, `python -m pytest`.
 
 Anything else Claude asks to run is refused. Claude carries on, and a line under its reply says how many commands were not allowed. Click it to see them.
 
 This is not a wall around the project's own code. `npm install`, `npm test`, `npm run` and the test commands run what the project's files say, and that code can do on your computer whatever you can. Everyone in the session can change those files. So only work with people you trust, and look at what they changed when in doubt.
+
+### The internet
+
+Claude and ChatGPT can both search the web and open web pages, as they do in their own apps. You do not have to turn it on. The steps under a reply say what was searched for and which pages were opened, and everyone in the session sees that.
+
+- **What leaves your computer:** the search words and the addresses, as well as your prompt. Both AIs are told to put nothing private in them.
+- **A web page can hold text that tries to give the AI orders.** Both are told to treat a page as information only, but no AI is safe from this. Look at the steps and the changed files after a turn that read pages you do not know.
+- **Bring in an outside chat** (section 5) stays without the internet.
 
 ### Changing your own list
 
@@ -538,7 +547,7 @@ Your list is yours alone. It is not shared.
    ```
 5. Save and start Conflab again.
 
-The list in the file replaces the default list. If you remove the line `allowedTools`, Conflab goes back to the default.
+The list in the file replaces the default list. If you remove the line `allowedTools`, Conflab goes back to the default. Searching the web and opening pages is not in the list and always works.
 
 **Warning.** Commands like `npm test`, `npm run`, `node --test` and `pytest` run the project's own scripts, and anyone on the project can change those scripts. Allowing them means you trust your collaborators to run code on your computer. Only work with people you trust.
 
